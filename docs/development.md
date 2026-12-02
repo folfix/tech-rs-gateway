@@ -107,6 +107,19 @@ JSON lines. Invalid input produces an error record and nonzero exit status.
 It validates framing and CRC; it does not transmit or anonymize data. Fixture
 origin and direction are documented in [fixture notes](../tests/fixtures/README.md).
 
+### Logic-analyzer captures
+
+```sh
+python tools/decode_kingst_csv.py capture.csv --controller "Channel 1" --module "Channel 0"
+```
+
+`decode_kingst_csv.py` reads a raw KingstVIS CSV export of the RJ12 line, one row
+per level change. It removes pulses shorter than 8 µs, recovers both 9600 8N1
+directions, validates frames with `decode_frames.py` and prints reassembled
+transfers in the format of the [i-3+ transfer logs](../tests/fixtures/i3/README.md).
+`--frames` also prints every frame. A capture taken on the cable is inverted;
+use `--not-inverted` behind a MAX3232. The output is not anonymized.
+
 ## Web assets and translations
 
 ### Application identity

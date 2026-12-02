@@ -136,6 +136,10 @@ Description codes resolve through the [shared dictionaries](development.md#share
 
 Unsupported records remain available as raw data.
 
+Records seen on the TECH i-3+, including menu types 4, 13 and 15 and overview
+types 6, 11, 24 and 60, are described with their eModul field names in the
+[i-3+ notes](controllers/i-3-plus.md).
+
 ## Writing values
 
 ```text

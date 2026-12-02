@@ -19,6 +19,12 @@ a byte-count acknowledgment and closes the transfer. Item ID and value belong
 to that record; implementations obtain them from the current controller menu.
 The excerpt covers transport delivery, not subsequent setting readback.
 
+## TECH i-3+ transfer logs
+
+`i3/` holds reassembled transfers from three captures of a TECH i-3+ with its
+original ST-507 module, anonymized. The format is described in
+[i3/README.md](i3/README.md).
+
 The fixtures contain no network addresses, MACs or credentials. `FFF4` denotes
 the protocol role. The decoder runs offline:
 
