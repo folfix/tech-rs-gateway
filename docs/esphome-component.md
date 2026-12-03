@@ -76,6 +76,11 @@ unknown events.
 `item` is the record key as `GROUP:ID`; the IDs are the same as in the eModul app and in the
 unique IDs of the Home Assistant `tech` integration, see the controller notes.
 
+Give every numeric sensor that should keep history `state_class: measurement`, valve openings
+included, not only temperatures. When the gateway replaces the `tech` integration under the same
+entity IDs, Home Assistant keeps the long-term statistics, and a sensor without a state class
+gets a repair saying it no longer has one, while its statistics stop.
+
 ### L-8 zones
 
 ```yaml
@@ -91,8 +96,7 @@ tech_rs:
 
 Each listed zone becomes a `climate` entity (current and target temperature, heating or idle,
 the L-8 mode as a preset) plus optional sensors for the room regulator's battery and signal
-and for the minutes left in a time-limited mode. Changing the target writes the zone's
-Changing the target or the preset sends the same zone mode record write as the eModul app:
+and for the minutes left in a time-limited mode. Changing the target or the preset sends the same zone mode record write as the eModul app:
 constant, time limit (`time_limit`, default 120 minutes) or local schedule. A new target keeps a
 running time limit. The thermostat's off and heat modes switch the zone off and on. `language: pl` gives Polish
 default names to generated entities.

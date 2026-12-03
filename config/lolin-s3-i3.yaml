@@ -21,6 +21,7 @@ sensor:
     item: SU:4063
     field: openingPercentage
     unit_of_measurement: '%'
+    state_class: measurement
     accuracy_decimals: 0
   - platform: tech_rs
     name: Return temperature
