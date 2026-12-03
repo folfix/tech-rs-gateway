@@ -146,7 +146,7 @@ int main() {
     // A record is named once the gateway has seen it; captures 3 and 4 start mid-session.
     assert(third_events.has("write_seen", "menu item 526 = 2"));
     assert(third_events.has("write_seen", "MI:526 = 0"));
-    assert(third_events.has("write_seen", "LISTWY:403 = 54657374,3"));
+    assert(third_events.has("write_seen", "record 403 = 54657374,3"));
     assert(third_events.has("write_seen", "zone 4 name \"Strefa 4\""));
     assert(third.item("LISTWY:403", third_end)->record.raw == "403,123,200,5374726566612034,3");
     assert(third_events.count(GatewayEvent::Level::Unknown) == 0);
@@ -166,7 +166,8 @@ int main() {
     Recorder fifth_events;
     listen(fifth, fifth_events, "L-8");
     const uint32_t fifth_end = replay(fifth, "recording-5.frames");
-    assert(fifth_events.has("write_seen", "LISTWY:127 = -1"));
+    assert(fifth_events.has("write_seen", "record 127 = -1"));
+    assert(fifth_events.has("transfer", "Module text"));
     assert(fifth_events.has("write_seen", "zone 8 on"));
     assert(fifth.item("LISTWY:127", fifth_end)->record.raw ==
            "127,99,101,7,221,215,0,0,100,100,0,1,0");

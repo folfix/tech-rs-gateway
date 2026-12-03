@@ -54,6 +54,10 @@ ControllerService::ControllerService(std::function<size_t()> available_heap)
 
     PassiveMonitor::Callbacks observed;
     observed.text = [this](Direction direction, const std::string& text, uint32_t now) {
+        // Full transfer trace for decoding new behaviour from logs (tag tech.wire, DEBUG).
+        emit(GatewayEvent::Level::Debug, "transfer",
+             std::string(direction_name(direction)) + " text", text);
+
         if (direction == Direction::Controller) {
             controller_text(text, now);
         } else {
@@ -62,6 +66,15 @@ ControllerService::ControllerService(std::function<size_t()> available_heap)
     };
     observed.binary = [this](Direction direction, const std::vector<BinaryRecord>& records,
                              const Bytes& raw, uint32_t) {
+        // Polls and the periodic identity record would drown the trace.
+        const bool routine = records.size() == 1 && (records[0].tag == binary_tag::POLL ||
+                                                     records[0].tag == binary_tag::MAC_SUFFIX);
+
+        if (!routine) {
+            emit(GatewayEvent::Level::Debug, "transfer",
+                 std::string(direction_name(direction)) + " binary", hex(raw, raw.size()));
+        }
+
         binary(direction, records, raw);
     };
     observed.session = [this](Direction direction, const char* what, uint32_t) {
@@ -326,7 +339,15 @@ std::string ControllerService::describe_record_write(const std::string& record) 
         return prefix + "name \"" + name + "\"";
     }
 
-    return key + " = " + record.substr(fields[0].size() + (fields.size() > 1 ? 1 : 0));
+    const auto rest = record.substr(fields[0].size() + (fields.size() > 1 ? 1 : 0));
+
+    if (type < 0) {
+        // Not a zone record the gateway has seen: a menu item (i-3) or a record not yet sent.
+        const auto menu = key_for_id(id);
+        return (menu.empty() ? "record " + fields[0] : menu) + " = " + rest;
+    }
+
+    return key + " = " + rest;
 }
 
 void ControllerService::module_text(const std::string& text) {

@@ -32,6 +32,9 @@ ota:
 logger:
   hardware_uart: USB_SERIAL_JTAG
   level: DEBUG
+  tx_buffer_size: 2048 # whole records in tech.wire traces
+  logs:
+    tech.wire: INFO # DEBUG logs every decoded transfer in full
 
 uart:
   - id: controller_uart

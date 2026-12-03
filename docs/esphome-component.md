@@ -42,7 +42,10 @@ changes, mode changes, controller type mismatches and anything it cannot decode.
 - **"Last action" text sensor** with the newest message.
 - **"Dump action log" button**: writes the retained actions to the ESP log.
 - **ESP log tags:** `tech.session`, `tech.meta` (registration, DHCP, metadata), `tech.write`
-  and `tech.unknown`.
+  and `tech.unknown`. With `tech.wire: DEBUG` (and `logger: tx_buffer_size: 2048`) every
+  decoded transfer of both directions is logged in full, except routine polls. In listen mode
+  with the monitor input this replaces a logic analyzer for learning how an app writes a
+  setting: the module's command and the controller's readback appear in order.
 
 **Unknown data** has level `unknown` and is counted by the "Unknown events" sensor:
 unknown text groups, menu or tile types, zone record types, unexpected field counts, unknown

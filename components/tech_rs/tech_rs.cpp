@@ -21,11 +21,15 @@ constexpr uint32_t REFRESH_INTERVAL_MS = 500;
 constexpr uint32_t DIAGNOSTICS_INTERVAL_MS = 5000;
 constexpr size_t READ_CHUNK = 256;
 constexpr size_t STATE_TEXT_BYTES = 250;
-constexpr size_t EVENT_DETAIL_BYTES = 200;
+constexpr size_t EVENT_DETAIL_BYTES = 1000;
 
 const char* log_tag(const std::string& kind) {
     if (kind.rfind("write", 0) == 0) {
         return "tech.write";
+    }
+
+    if (kind == "transfer") {
+        return "tech.wire";
     }
 
     if (kind.rfind("unknown", 0) == 0) {
@@ -275,7 +279,7 @@ void TechRsHub::on_event(const GatewayEvent& event) {
         ESP_LOGD(tag, "%s %s", event.message.c_str(), event.detail.c_str());
         return;
     case GatewayEvent::Level::Info:
-        ESP_LOGI(tag, "%s", event.message.c_str());
+        ESP_LOGI(tag, "%s %s", event.message.c_str(), event.detail.c_str());
         break;
     case GatewayEvent::Level::Warning:
         ESP_LOGW(tag, "%s %s", event.message.c_str(), event.detail.c_str());
