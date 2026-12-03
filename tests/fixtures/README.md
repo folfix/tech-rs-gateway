@@ -19,6 +19,21 @@ a byte-count acknowledgment and closes the transfer. Item ID and value belong
 to that record; implementations obtain them from the current controller menu.
 The excerpt covers transport delivery, not subsequent setting readback.
 
+## TECH L-8 frame captures
+
+`l8/recording-1.frames` to `l8/recording-5.frames` hold the frames of five captures of a
+TECH L-8 with an ST-507 module: a session start with registration, changes made on room
+regulators, every kind of change made in the eModul app, the panel, a regulator and
+unplugging the module, and a zone switched off and on in eModul. Each line is `time direction hex`: seconds from the start of the capture, `C` for
+the controller's TX line or `M` for the module's, and one complete frame. Plain idle frames
+are left out.
+
+`tools/anonymize_frames.py` produced them from `tools/decode_kingst_csv.py --frames` output:
+network addresses are replaced by 192.0.2.0/24 documentation addresses, the module identity
+and MAC-derived values and the controller identifier are zeroed, the registration code is
+12345, and every CRC was recomputed. The private values were passed on the command line and
+are not stored anywhere in the repository.
+
 ## TECH i-3+ transfer logs
 
 `i3/` holds reassembled transfers from three captures of a TECH i-3+ with its

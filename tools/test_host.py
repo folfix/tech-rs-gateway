@@ -3,50 +3,62 @@
 
 import os
 from pathlib import Path
+import shlex
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "components/tech_rs_gateway"
+CORE_DIR = ROOT / "components/tech_rs"
+ADAPTER_DIR = ROOT / "components/tech_rs_gateway"
 TESTS = {
-    "wire": ["wire.cpp"],
+    "wire": [CORE_DIR / "wire.cpp"],
     "menu": [],
     "session": [],
-    "api": ["menu_api.cpp"],
-    "mqtt_projection": ["mqtt_projection.cpp"],
-    "mqtt_settings": ["mqtt_settings.cpp"],
+    "monitor": [],
+    "audit": [],
+    "api": [ADAPTER_DIR / "menu_api.cpp"],
+    "mqtt_projection": [ADAPTER_DIR / "mqtt_projection.cpp"],
+    "mqtt_settings": [ADAPTER_DIR / "mqtt_settings.cpp"],
 }
 CORE = [
+    "binary_records.cpp",
     "controller_service.cpp",
     "dynamic_menu.cpp",
+    "internet_session.cpp",
     "menu_text.cpp",
     "operation_result.cpp",
-    "internet_session.cpp",
+    "passive_monitor.cpp",
+    "record_audit.cpp",
     "wire.cpp",
 ]
+NEEDS_CORE = {"menu", "session", "monitor", "audit", "api", "mqtt_projection"}
 
 
 def main():
     """Compile and run host suites against the production implementation files.
 
-    Writes executables under build/ and uses CXX or the default c++ compiler.
-    Compilation/test failures propagate as CalledProcessError; no device is used.
+    Writes executables under build/. CXX selects the compiler and may contain arguments, such
+    as ``zig c++``; the default is ``c++``. HOST_SANITIZERS=0 drops the sanitizers for compilers
+    without them, and HOST_TESTS limits the run to space-separated suite names. Compilation or
+    test failures propagate as CalledProcessError; no device is used.
     """
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
+    compiler = shlex.split(os.environ.get("CXX", "c++"))
+    sanitizers = os.environ.get("HOST_SANITIZERS", "1") != "0"
+    selected = set(os.environ.get("HOST_TESTS", "").split()) or set(TESTS)
 
     for name, sources in TESTS.items():
+        if name not in selected:
+            continue
+
         executable = build / f"test_{name}"
-        command = [
-            os.environ.get("CXX", "c++"),
-            "-std=c++17",
-            "-fno-exceptions",
-            "-fsanitize=address,undefined",
-            "-fno-omit-frame-pointer",
-            str(ROOT / f"tests/test_{name}.cpp"),
-        ]
-        command.extend(str(SOURCE / source) for source in sources)
-        if name in ("menu", "session", "api", "mqtt_projection"):
-            command.extend(str(SOURCE / source) for source in CORE)
+        command = [*compiler, "-std=c++17", "-fno-exceptions"]
+        if sanitizers:
+            command += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+        command.append(str(ROOT / f"tests/test_{name}.cpp"))
+        command.extend(str(source) for source in sources)
+        if name in NEEDS_CORE:
+            command.extend(str(CORE_DIR / source) for source in CORE)
             command.append("-pthread")
         command.extend(["-o", str(executable)])
         subprocess.run(command, check=True)

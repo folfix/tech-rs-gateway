@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "binary_records.h"
+#include "gateway_event.h"
 #include "protocol_constants.h"
 #include "wire.h"
+#include <deque>
 #include <functional>
 #include <string>
 
@@ -40,6 +43,9 @@ class InternetSession {
         std::function<void(int, int)> acknowledged; ///< Item ID and value; delivery, not execution.
         std::function<void()>
             restarted; ///< Controller bootstrap detected during an existing session.
+        std::function<void(const std::vector<tech_rs_gateway::BinaryRecord>&, uint32_t)>
+            binary; ///< Records of a completed controller `0050` transfer and its time (ms).
+        tech_rs_gateway::EventSink event; ///< Registration, network and unknown-record events.
     };
 
     /**
@@ -56,10 +62,15 @@ class InternetSession {
      * @param gateway Four gateway-address octets.
      * @param dns Four DNS-server address octets.
      * @note Does not validate vector sizes or open a connection. Metadata is retained across
-     * start().
+     * start(). Also derives the local registration code from the MAC address.
      */
     void configure(const Bytes& mac, const Bytes& ip, const Bytes& mask, const Bytes& gateway,
                    const Bytes& dns);
+    /**
+     * @brief Sets how often the module asks the controller for its next text record.
+     * @param interval_ms Poll period in milliseconds; the ST-507 uses 4500.
+     */
+    void set_poll_interval(uint32_t interval_ms);
     /**
      * @brief Resets transfer state and starts a new initialization session.
      * @param now Current monotonic time in milliseconds (uint32_t, not wall-clock time).
@@ -89,6 +100,20 @@ class InternetSession {
      */
     bool queue_menu(int item, int value, uint32_t now);
     /**
+     * @brief Queues a module-to-controller text command, such as a record write.
+     * @param text Complete command including angle brackets, for example
+     * `<X|1.2.13|100,3,0,215,0>`.
+     * @return true if queued; false when the session is not initialized or the queue is full.
+     * @note Validation and readback belong to ControllerService; delivery is not execution.
+     */
+    bool queue_text(const std::string& text);
+    /**
+     * @brief Asks the controller to resend its complete description with `<PW>`.
+     * @return true if queued; false when the session is not initialized or the queue is full.
+     * @note Observed on the L-8 after registration. The description arrives one record per poll.
+     */
+    bool request_full_description();
+    /**
      * @brief Reassembles received chunks and processes complete packets through the shared codec.
      * @param bytes Received octets; may contain partial or multiple frames.
      * @param now Current monotonic time in milliseconds (uint32_t, not wall-clock time).
@@ -98,24 +123,50 @@ class InternetSession {
      */
     void feed(const Bytes& bytes, uint32_t now, const Sender& send, const Logger& log);
 
+    /**
+     * @brief Reports the code answered to a controller registration request.
+     * @return Five-digit code derived from the configured MAC; there is no cloud behind it.
+     */
+    uint32_t registration_code() const {
+        return registration_code_;
+    }
+
   private:
     enum class InitStep { Preamble, EndPreamble, Announce, Metadata, EndMetadata, Idle };
     enum class ReadStep { Idle, AwaitingReady, AwaitingAcknowledgment };
 
     struct ReceiveResult {
         bool acknowledged = false, complete = false, initialized = false;
+        size_t count = 0; ///< Bytes of the current incoming transfer to acknowledge.
     };
+
+    /// One module-to-controller transfer: a menu write, a text command or binary records.
+    struct Outgoing {
+        uint16_t type = tech_rs_gateway::protocol::TEXT_TRANSFER;
+        Bytes payload;
+        bool menu_write = false;
+        int item = 0, value = 0;
+    };
+
+    static constexpr size_t MAX_PENDING = 4;
 
     Callbacks callbacks_;
     tech_rs_gateway::FrameStream stream_;
     bool active_ = false, initialized_ = false, receiving_ = false, text_open_ = false;
+    bool incoming_open_ = false;
+    uint16_t incoming_type_ = 0;
+    size_t incoming_expected_ = 0;
+    Bytes incoming_;
     uint32_t started_ = 0, last_frame_ = 0, receive_progress_ = 0, last_read_ = 0, write_at_ = 0;
+    uint32_t poll_interval_ = tech_rs_gateway::timing::POLL_INTERVAL_MS;
+    uint32_t registration_code_ = 10000;
     InitStep init_step_ = InitStep::Preamble;
     ReadStep read_step_ = ReadStep::Idle;
     TransferState transfer_ = TransferState::Idle;
     bool read_ready_ = false;
     size_t text_count_ = 0;
-    int write_item_ = 0, write_value_ = 0;
+    Outgoing current_;
+    std::deque<Outgoing> pending_;
     std::string text_;
     Bytes metadata_;
 
@@ -126,4 +177,8 @@ class InternetSession {
     Bytes initialization_message();
     Bytes read_message(const Bytes& route, uint32_t now);
     Bytes write_message(const Bytes& route, uint32_t now);
+    void handle_binary(const Bytes& payload, uint32_t now);
+    bool queue_internal(uint16_t type, Bytes payload);
+    void emit(tech_rs_gateway::GatewayEvent::Level level, const char* kind,
+              const std::string& message, const std::string& detail = std::string());
 };

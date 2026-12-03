@@ -1,7 +1,7 @@
 #pragma once
-#include "dynamic_menu.h"
+#include "../tech_rs/dynamic_menu.h"
+#include "../tech_rs/menu_snapshot.h"
 #include "esphome/core/preferences.h"
-#include "menu_snapshot.h"
 #include "mqtt_client.h"
 #include "mqtt_projection.h"
 #include "mqtt_settings.h"

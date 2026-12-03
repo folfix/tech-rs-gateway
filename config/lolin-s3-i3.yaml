@@ -1,0 +1,54 @@
+# TECH i-3+ mixing-valve controller with native Home Assistant entities.
+# Record IDs come from docs/controllers/i-3-plus.md; adjust them to your controller.
+substitutions:
+  device_name: tech-i3
+  friendly_name: TECH i3
+  controller: i3
+
+packages:
+  common: !include lolin-s3-common.yaml
+
+sensor:
+  - platform: tech_rs
+    name: Circuit 1 supply temperature
+    item: SU:4063
+    field: currentTemp
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+  - platform: tech_rs
+    name: Circuit 1 valve opening
+    item: SU:4063
+    field: openingPercentage
+    unit_of_measurement: '%'
+    accuracy_decimals: 0
+  - platform: tech_rs
+    name: Return temperature
+    item: SU:2053
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+
+binary_sensor:
+  - platform: tech_rs
+    name: Buffer pump
+    item: SU:4600
+
+number:
+  - platform: tech_rs
+    name: Circuit 1 target temperature
+    item: MU:2320
+    min_value: 10
+    max_value: 50
+    unit_of_measurement: °C
+
+switch:
+  - platform: tech_rs
+    name: Circuit 1 valve
+    item: MU:2301
+
+text_sensor:
+  - platform: tech_rs
+    name: Circuit 1 valve record
+    item: SU:4063
+    entity_category: diagnostic

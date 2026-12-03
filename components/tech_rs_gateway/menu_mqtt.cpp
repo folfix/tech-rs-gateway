@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "menu_mqtt.h"
-#include "controller_service.h"
+#include "../tech_rs/controller_service.h"
 #include "esp_mac.h"
 #include "esphome/components/json/json_util.h"
 #include "esphome/core/hal.h"

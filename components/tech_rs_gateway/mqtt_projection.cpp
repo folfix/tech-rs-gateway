@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "mqtt_projection.h"
+#include "../tech_rs/controller_service.h"
 #include "build_info.h"
-#include "controller_service.h"
 
 namespace tech_rs_gateway {
 bool obsolete_discovery_type(const std::string& existing, const std::string& desired,

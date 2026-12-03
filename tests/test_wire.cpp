@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "../components/tech_rs_gateway/wire.h"
+#include "../components/tech_rs/wire.h"
 #include <cassert>
 #include <iostream>
 #include <string>

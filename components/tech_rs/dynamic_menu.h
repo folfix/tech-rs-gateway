@@ -111,9 +111,10 @@ class DynamicMenu {
     enum class WriteKind { Scalar, Action };
     std::mutex mutex;
     std::map<std::string, Item> items;
-    std::array<std::vector<int>, 4> missing;
-    std::array<bool, 4> missing_untracked{};
-    uint32_t last_reload = 0, generation = 0, last_poll_ack = 0;
+    std::array<std::vector<int>, 5> missing;
+    std::array<bool, 5> missing_untracked{};
+    uint32_t last_reload = 0, generation = 0, last_poll_ack = 0, revision = 0;
+    bool full_description = false; ///< A block flagged as complete arrived in this generation.
     unsigned reload_attempts = 0;
     bool online = false, experimental_actions = false, overflow = false;
     tech_rs_gateway::WriteState write_state = tech_rs_gateway::WriteState::Idle;

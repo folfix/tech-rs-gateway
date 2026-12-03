@@ -11,6 +11,8 @@ esphome:
   name: ${device_name}
   friendly_name: TECH RS gateway
   includes:
+    # Protocol core; its ESPHome entity adapter stays inactive without the tech_rs component.
+    - ../components/tech_rs/
     - ../components/tech_rs_gateway/
     - ../components/tech_rs_gateway/gateway.h
   on_boot:

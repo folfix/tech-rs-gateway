@@ -20,6 +20,13 @@ It has not been run with this gateway yet. The [i-3+ notes](controllers/i-3-plus
 list the differences seen in captures, such as controller-originated binary
 transfers and resumption without `INIT`.
 
+### Observed: TECH L-8
+
+A TECH L-8 zone controller (software 3.0.17) with an ST-507 module uses the same protocol
+and adds a zone text group, `LISTWY`. The native [`tech_rs` component](esphome-component.md)
+reads its zones in listen mode; writing the zones' constant temperature has not been tried
+on a controller yet. The [L-8 notes](controllers/l-8.md) describe the records.
+
 ### Identifying an unlisted controller
 
 Check the controller manual for Internet-module support and its connection port.

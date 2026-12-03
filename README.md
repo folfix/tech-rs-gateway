@@ -26,6 +26,10 @@ model cannot be determined from the module name alone.
   eModul account or cloud connection.
 - **Browser access in English, Czech and Polish**, plus MQTT for other integrations.
 - **Wi-Fi firmware updates and diagnostic logs** through ESPHome.
+- **Native ESPHome entities as an alternative to MQTT:** the `tech_rs` component exposes
+  chosen records and L-8 zones directly through the Home Assistant API, with a listen-only
+  mode, a module read-only mode and Home Assistant events for every action and for data it
+  cannot decode. See [the component guide](docs/esphome-component.md).
 
 The available readings and settings depend on what the controller exposes.
 Curves and schedules can be viewed; editing them is not implemented. Supported
@@ -56,7 +60,9 @@ without TLS. A VPN provides remote access to that network.
 ## Documentation
 
 - [Compatibility and available functions](docs/compatibility.md)
+- [Native ESPHome component (no MQTT)](docs/esphome-component.md)
 - [TECH i-3+ notes](docs/controllers/i-3-plus.md)
+- [TECH L-8 notes](docs/controllers/l-8.md)
 - [Hardware and wiring](docs/hardware.md)
 - [Installation](docs/installation.md)
 - [MQTT and Home Assistant](docs/mqtt.md)

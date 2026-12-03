@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "../../components/tech_rs_gateway/controller_service.h"
+#include "../../components/tech_rs/controller_service.h"
 #include <cassert>
 
 /** Synthetic controller peer exercising real public service/session entry points. */

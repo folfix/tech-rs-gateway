@@ -46,6 +46,10 @@ bool DynamicMenu::recovery_due(uint32_t now, size_t heap) {
 }
 
 unsigned DynamicMenu::menu_index(const std::string& s) {
+    if (s == text_group::ZONES) {
+        return 4;
+    }
+
     return s == "MU" ? 0 : s == "MI" ? 1 : s == "MS" ? 2 : 3;
 }
 
@@ -92,6 +96,7 @@ void DynamicMenu::begin_session() {
     ++generation;
     last_poll_ack = 0;
     online = false;
+    full_description = false;
 
     if (write_state != WriteState::Idle) {
         write_state = WriteState::Idle;
@@ -188,7 +193,8 @@ bool DynamicMenu::visible(const Item& i) const {
 }
 
 bool DynamicMenu::writable(const Item& i) const {
-    if (i.menu == "SU" || !valid_menu_id(field(i, menu_field::ID)) || !visible(i)) {
+    if (i.menu == "SU" || i.menu == text_group::ZONES || !valid_menu_id(field(i, menu_field::ID)) ||
+        !visible(i)) {
         return false;
     }
 
@@ -196,7 +202,8 @@ bool DynamicMenu::writable(const Item& i) const {
     return (type >= menu_type::NUMBER && type <= menu_type::OTHER_NUMBER &&
             i.f.size() > menu_field::MAXIMUM) ||
            (type == menu_type::BOOLEAN && i.f.size() > menu_field::MINIMUM) ||
-           (type == menu_type::CHOICE && i.f.size() > menu_field::OPTION_VALUE);
+           ((type == menu_type::CHOICE || type == menu_type::CONTROLLER_CHOICE) &&
+            i.f.size() > menu_field::OPTION_VALUE);
 }
 
 int DynamicMenu::action_value(const Item& i) {
@@ -283,14 +290,17 @@ void DynamicMenu::consume(const std::string& text, uint32_t now, size_t availabl
 
     auto b = MenuText::split(text.substr(1, text.size() - 2), '|');
 
-    if (b.size() < 4 || (b[0] != "MU" && b[0] != "MI" && b[0] != "MS" && b[0] != "SU")) {
+    if (b.size() < 4 || (b[0] != "MU" && b[0] != "MI" && b[0] != "MS" && b[0] != "SU" &&
+                         b[0] != text_group::ZONES)) {
         return;
     }
 
     std::lock_guard<std::mutex> lock(mutex);
     const unsigned group = menu_index(b[0]);
+    ++revision;
 
     if (b[2] == "1") {
+        full_description = true;
         missing[group].clear();
         missing_untracked[group] = false;
         update_overflow();
@@ -391,7 +401,7 @@ ResultCode DynamicMenu::request(const std::string& k, const std::string& v,
         return ResultCode::InvalidBoolean;
     }
 
-    if (t == menu_type::CHOICE) {
+    if (t == menu_type::CHOICE || t == menu_type::CONTROLLER_CHOICE) {
         bool found = false;
 
         for (size_t p = menu_field::OPTION_VALUE; p < i.f.size(); p += 2) {

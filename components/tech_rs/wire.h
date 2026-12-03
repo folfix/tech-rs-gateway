@@ -98,9 +98,18 @@ class FrameStream {
      */
     void reset();
 
+    /**
+     * @brief Counts frame candidates dropped for a bad CRC, length or structure.
+     * @return Number of rejected candidates since construction; reset() does not clear it.
+     */
+    uint32_t rejected() const {
+        return rejected_;
+    }
+
   private:
     Bytes buffer_;
     uint32_t last_rx_ = 0;
+    uint32_t rejected_ = 0;
     // Zero means incomplete; SIZE_MAX means malformed.
     size_t frame_size() const;
     void drain(std::vector<Frame>& output);

@@ -296,9 +296,10 @@ def inventory(root=ROOT):
         API records for C++ headers, browser functions and Python tools.
     """
     records = []
-    for path in sorted((root / "components/tech_rs_gateway").glob("*.h")):
-        if path.name not in GENERATED:
-            records.extend(cpp_apis(path))
+    for folder in ("components/tech_rs", "components/tech_rs_gateway"):
+        for path in sorted((root / folder).glob("*.h")):
+            if path.name not in GENERATED:
+                records.extend(cpp_apis(path))
     for path in sorted((root / "web").glob("*.js")):
         records.extend(js_apis(path))
     for path in sorted((root / "tools").glob("*.py")):

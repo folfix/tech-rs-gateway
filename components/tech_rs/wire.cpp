@@ -204,6 +204,7 @@ void FrameStream::drain(std::vector<Frame>& output) {
             output.push_back(std::move(frame));
             buffer_.erase(buffer_.begin(), buffer_.begin() + size);
         } else {
+            ++rejected_;
             buffer_.erase(buffer_.begin());
         }
     }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "menu_snapshot.h"
+#include "../tech_rs/menu_snapshot.h"
 #include "mqtt_settings.h"
 #include <functional>
 

@@ -1,0 +1,39 @@
+# TECH L-8 zone controller with native Home Assistant entities.
+# Zone names are your own; zones that are not listed create no entities.
+substitutions:
+  device_name: tech-l8
+  friendly_name: TECH L-8
+  controller: l8
+
+packages:
+  common: !include lolin-s3-common.yaml
+
+tech_rs:
+  zones:
+    - zone: 1
+      name: Living room
+    - zone: 2
+      name: Bathroom
+      battery: false
+    - zone: 3
+      name: Kitchen
+      signal:
+        name: Kitchen regulator signal
+
+binary_sensor:
+  - platform: tech_rs
+    name: Pump
+    item: SU:517
+  - platform: tech_rs
+    name: Potential-free contact
+    item: SU:2000
+
+select:
+  - platform: tech_rs
+    name: Operating mode
+    item: MI:526
+    options:
+      0: Normal
+      1: Holiday
+      2: Economy
+      3: Comfort

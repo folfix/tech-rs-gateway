@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "dynamic_menu_web.h"
-#include "controller_service.h"
-#include "dynamic_menu.h"
+#include "../tech_rs/controller_service.h"
+#include "../tech_rs/dynamic_menu.h"
 #include "dynamic_menu_assets.h"
 #include "esp_random.h"
 #include "label_dictionary_data.h"

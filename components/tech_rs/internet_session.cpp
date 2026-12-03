@@ -21,6 +21,10 @@ Bytes announcement(uint16_t type, size_t length) {
     append_word(bytes, static_cast<uint16_t>(length));
     return bytes;
 }
+
+Bytes little_endian_bytes(uint32_t value) {
+    return {uint8_t(value), uint8_t(value >> 8), uint8_t(value >> 16), uint8_t(value >> 24)};
+}
 } // namespace
 
 void InternetSession::set_callbacks(Callbacks callbacks) {
@@ -56,24 +60,37 @@ void InternetSession::configure(const Bytes& mac, const Bytes& ip, const Bytes& 
     add_field(profile::tag::GATEWAY, gateway);
     add_field(profile::tag::DNS, dns);
     add_fixed_field(profile::tag::COMPATIBILITY_000A, profile::COMPATIBILITY_000A_BYTES);
+
+    if (mac.size() == profile::MAC_BYTES) {
+        const uint32_t tail = uint32_t(mac[3]) << 16 | uint32_t(mac[4]) << 8 | mac[5];
+        registration_code_ = 10000 + tail % 90000;
+    }
+}
+
+void InternetSession::set_poll_interval(uint32_t interval_ms) {
+    poll_interval_ = interval_ms;
 }
 
 void InternetSession::start(uint32_t now) {
     active_ = true;
-    initialized_ = receiving_ = text_open_ = read_ready_ = false;
+    initialized_ = receiving_ = text_open_ = read_ready_ = incoming_open_ = false;
     transfer_ = TransferState::Idle;
     read_step_ = ReadStep::Idle;
     init_step_ = InitStep::Preamble;
     started_ = last_frame_ = receive_progress_ = now;
-    last_read_ = now - timing::POLL_INTERVAL_MS;
+    last_read_ = now - poll_interval_;
     text_count_ = 0;
     text_.clear();
+    incoming_.clear();
+    pending_.clear();
+    current_ = Outgoing();
     stream_.reset();
 }
 
 void InternetSession::stop() {
     active_ = false;
     transfer_ = TransferState::Idle;
+    pending_.clear();
 }
 
 InternetSession::Snapshot InternetSession::snapshot() const {
@@ -81,15 +98,47 @@ InternetSession::Snapshot InternetSession::snapshot() const {
 }
 
 bool InternetSession::queue_menu(int item, int value, uint32_t now) {
-    if (!active_ || !initialized_ || transfer_ != TransferState::Idle || !valid_menu_id(item)) {
+    if (!active_ || !initialized_ || transfer_ != TransferState::Idle || !pending_.empty() ||
+        !valid_menu_id(item)) {
         return false;
     }
 
-    write_item_ = item;
-    write_value_ = value;
+    const std::string text = "<X|0.0.1|" + std::to_string(item) + "," + std::to_string(value) + ">";
+    current_ = {protocol::TEXT_TRANSFER, Bytes(text.begin(), text.end()), true, item, value};
     write_at_ = now;
     transfer_ = TransferState::Pending;
     return true;
+}
+
+bool InternetSession::queue_text(const std::string& text) {
+    if (!active_ || !initialized_) {
+        return false;
+    }
+
+    return queue_internal(protocol::TEXT_TRANSFER, Bytes(text.begin(), text.end()));
+}
+
+bool InternetSession::request_full_description() {
+    return queue_text(module_text::FULL_DESCRIPTION);
+}
+
+bool InternetSession::queue_internal(uint16_t type, Bytes payload) {
+    if (!active_ || pending_.size() >= MAX_PENDING) {
+        return false;
+    }
+
+    Outgoing outgoing;
+    outgoing.type = type;
+    outgoing.payload = std::move(payload);
+    pending_.push_back(std::move(outgoing));
+    return true;
+}
+
+void InternetSession::emit(GatewayEvent::Level level, const char* kind, const std::string& message,
+                           const std::string& detail) {
+    if (callbacks_.event) {
+        callbacks_.event({level, kind, message, detail});
+    }
 }
 
 void InternetSession::feed(const Bytes& bytes, uint32_t now, const Sender& send,
@@ -115,19 +164,109 @@ void InternetSession::feed(const Bytes& bytes, uint32_t now, const Sender& send,
     }
 }
 
+void InternetSession::handle_binary(const Bytes& payload, uint32_t now) {
+    std::vector<BinaryRecord> records;
+
+    if (!parse_binary_records(payload, records)) {
+        emit(GatewayEvent::Level::Unknown, "unknown_binary",
+             "Controller sent a malformed binary transfer", hex(payload));
+    }
+
+    if (callbacks_.binary) {
+        callbacks_.binary(records, now);
+    }
+
+    bool query = false;
+
+    for (const auto& record : records) {
+        query |= record.query;
+
+        if (record.query) {
+            continue;
+        }
+
+        const uint32_t value = little_endian(record.value);
+
+        switch (record.tag) {
+        case binary_tag::REGISTRATION_REQUEST:
+            if (value == 1) {
+                const bool queued =
+                    queue_internal(protocol::BINARY_TRANSFER,
+                                   encode_binary_records({{binary_tag::CLOUD_STATE, {0}}})) &&
+                    queue_internal(
+                        protocol::BINARY_TRANSFER,
+                        encode_binary_records({{binary_tag::CLOUD_STATE, {1}},
+                                               {binary_tag::REGISTRATION_CODE,
+                                                little_endian_bytes(registration_code_)}}));
+                emit(GatewayEvent::Level::Info, "registration",
+                     queued ? "Controller asked for a registration code; answered " +
+                                  std::to_string(registration_code_) + " locally (no cloud)"
+                            : "Controller asked for a registration code; answer queue is full");
+            }
+
+            break;
+        case binary_tag::NETWORK_SCAN:
+            emit(GatewayEvent::Level::Info, "network_scan",
+                 "Controller asked for a Wi-Fi network scan; the gateway has nothing to list");
+            break;
+        case binary_tag::DHCP:
+            emit(GatewayEvent::Level::Info, "dhcp",
+                 "Controller set DHCP " + std::string(value ? "on" : "off"));
+            break;
+        default:
+            if (!binary_tag_name(record.tag)) {
+                emit(GatewayEvent::Level::Unknown, "unknown_binary",
+                     "Controller sent unknown binary record " + std::to_string(record.tag),
+                     hex(record.value));
+            }
+
+            break;
+        }
+    }
+
+    if (query && metadata_.size() > 2 &&
+        queue_internal(protocol::BINARY_TRANSFER, Bytes(metadata_.begin() + 2, metadata_.end()))) {
+        emit(GatewayEvent::Level::Debug, "metadata_request",
+             "Controller asked for module metadata; answering", hex(payload));
+    }
+}
+
 InternetSession::ReceiveResult InternetSession::receive(uint16_t opcode, const Bytes& data,
                                                         uint32_t now, const Logger& log) {
     ReceiveResult result;
 
-    if (opcode == protocol::ANNOUNCE && data.size() == 8 &&
-        word(&data[4]) == protocol::TEXT_TRANSFER) {
-        receiving_ = true;
-        receive_progress_ = now;
-        text_open_ = false;
-        text_count_ = 0;
-        text_.clear();
+    if (opcode == protocol::ANNOUNCE && data.size() == 8) {
+        const auto type = word(&data[4]);
+        incoming_open_ = true;
+        incoming_type_ = type;
+        incoming_expected_ = word(&data[6]);
+        incoming_.clear();
+
+        if (type == protocol::TEXT_TRANSFER) {
+            receiving_ = true;
+            receive_progress_ = now;
+            text_open_ = false;
+            text_count_ = 0;
+            text_.clear();
+        }
     } else if (opcode == protocol::DATA && data.size() > 2) {
         receive_progress_ = now;
+
+        // Binary and startup transfers are acknowledged byte by byte like the ST-507 does.
+        if (incoming_open_ && incoming_type_ != protocol::TEXT_TRANSFER) {
+            if (incoming_.size() + data.size() - 2 > protocol::MAX_TEXT_BYTES) {
+                stop();
+                log("Binary transfer exceeds size limit");
+                return result;
+            }
+
+            incoming_.insert(incoming_.end(), data.begin() + 2, data.end());
+            result.acknowledged = true;
+            result.count = incoming_.size();
+            result.complete = incoming_.size() >= incoming_expected_;
+            return result;
+        }
+
         const auto first = data.begin() + 2;
 
         if (!text_open_ && first != data.end() && *first == '<') {
@@ -139,6 +278,7 @@ InternetSession::ReceiveResult InternetSession::receive(uint16_t opcode, const B
         if (text_open_) {
             result.acknowledged = true;
             text_count_ += data.size() - 2;
+            result.count = text_count_;
             text_.append(first, data.end());
 
             if (text_.size() > protocol::MAX_TEXT_BYTES) {
@@ -163,12 +303,22 @@ InternetSession::ReceiveResult InternetSession::receive(uint16_t opcode, const B
                 }
             }
         }
-    } else if (opcode == protocol::DATA && data.size() == 2 && receiving_) {
-        receiving_ = false;
+    } else if (opcode == protocol::DATA && data.size() == 2) {
+        if (incoming_open_ && incoming_type_ == protocol::BINARY_TRANSFER) {
+            incoming_open_ = false;
+            handle_binary(incoming_, now);
+        } else if (incoming_open_ && incoming_type_ != protocol::TEXT_TRANSFER) {
+            incoming_open_ = false;
+        }
 
-        if (text_open_) {
-            stop();
-            log("Premature text transfer end");
+        if (receiving_) {
+            receiving_ = false;
+            incoming_open_ = false;
+
+            if (text_open_) {
+                stop();
+                log("Premature text transfer end");
+            }
         }
     }
 
@@ -205,7 +355,7 @@ InternetSession::Bytes InternetSession::initialization_message() {
 }
 
 InternetSession::Bytes InternetSession::read_message(const Bytes& route, uint32_t now) {
-    if (read_step_ == ReadStep::Idle && now - last_read_ >= timing::POLL_INTERVAL_MS) {
+    if (read_step_ == ReadStep::Idle && now - last_read_ >= poll_interval_) {
         last_read_ = now;
         read_ready_ = false;
         read_step_ = ReadStep::AwaitingReady;
@@ -238,32 +388,30 @@ InternetSession::Bytes InternetSession::read_message(const Bytes& route, uint32_
 }
 
 InternetSession::Bytes InternetSession::write_message(const Bytes& route, uint32_t now) {
-    const std::string text =
-        "<X|0.0.1|" + std::to_string(write_item_) + "," + std::to_string(write_value_) + ">";
-
     if (transfer_ == TransferState::Pending) {
         transfer_ = TransferState::AwaitingReady;
-        return announcement(protocol::TEXT_TRANSFER, text.size());
+        return announcement(current_.type, current_.payload.size());
     }
 
     if (transfer_ == TransferState::AwaitingReady && ready(route)) {
         transfer_ = TransferState::AwaitingAcknowledgment;
 
-        if (callbacks_.sent) {
-            callbacks_.sent(write_item_, write_value_, now);
+        if (current_.menu_write && callbacks_.sent) {
+            callbacks_.sent(current_.item, current_.value, now);
         }
 
         Bytes data{3, 1};
-        data.insert(data.end(), text.begin(), text.end());
+        data.insert(data.end(), current_.payload.begin(), current_.payload.end());
         return data;
     }
 
-    if (transfer_ == TransferState::AwaitingAcknowledgment && acknowledged(route, text.size())) {
+    if (transfer_ == TransferState::AwaitingAcknowledgment &&
+        acknowledged(route, current_.payload.size())) {
         transfer_ = TransferState::Idle;
-        last_read_ = now - timing::POLL_INTERVAL_MS;
+        last_read_ = now - poll_interval_;
 
-        if (callbacks_.acknowledged) {
-            callbacks_.acknowledged(write_item_, write_value_);
+        if (current_.menu_write && callbacks_.acknowledged) {
+            callbacks_.acknowledged(current_.item, current_.value);
         }
 
         return {3, 1};
@@ -274,12 +422,21 @@ InternetSession::Bytes InternetSession::write_message(const Bytes& route, uint32
 
 InternetSession::Bytes InternetSession::next_message(const Bytes& route,
                                                      const ReceiveResult& received, uint32_t now) {
-    if (receiving_ || text_open_ || received.complete) {
+    const bool binary_incoming = incoming_open_ && incoming_type_ == protocol::BINARY_TRANSFER;
+
+    if (receiving_ || text_open_ || binary_incoming || received.complete) {
         return {3, 2};
     }
 
     if (!initialized_) {
         return initialization_message();
+    }
+
+    if (transfer_ == TransferState::Idle && !pending_.empty() && read_step_ == ReadStep::Idle) {
+        current_ = std::move(pending_.front());
+        pending_.pop_front();
+        write_at_ = now;
+        transfer_ = TransferState::Pending;
     }
 
     if (transfer_ != TransferState::Idle &&
@@ -372,8 +529,8 @@ void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& se
 
     if (received.acknowledged) {
         reply_route = {4,
-                       uint8_t(text_count_ >> 8),
-                       uint8_t(text_count_),
+                       uint8_t(received.count >> 8),
+                       uint8_t(received.count),
                        uint8_t(received.complete ? 3 : 1),
                        0xff,
                        0xff};

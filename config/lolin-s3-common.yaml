@@ -1,0 +1,67 @@
+# Shared part of the native-entity gateway configurations (one board per controller).
+# Board: LOLIN S3 V1.0.0 (ESP32-S3-WROOM-1, 16 MB). Wiring: docs/hardware.md.
+#   GPIO5  RX  <- MAX3232 R1OUT <- RJ12 pin 4 (controller TX)
+#   GPIO4  TX  -> MAX3232 T1IN  -> jumper J1 -> RJ12 pin 6 (controller RX)
+#   GPIO6  RX2 <- second receiver on RJ12 pin 6 (the other module's TX), listen mode only
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: lolin_s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [tech_rs]
+
+wifi:
+  ap:
+    ssid: ${friendly_name} Setup
+  reboot_timeout: 0s
+captive_portal:
+
+api:
+  reboot_timeout: 0s
+ota:
+  - platform: esphome
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: DEBUG
+
+uart:
+  - id: controller_uart
+    rx_pin: GPIO5
+    tx_pin: GPIO4
+    baud_rate: 9600
+    rx_buffer_size: 2048
+  - id: monitor_uart
+    rx_pin: GPIO6
+    baud_rate: 9600
+    rx_buffer_size: 1024
+
+tech_rs:
+  controller: ${controller}
+  uart_id: controller_uart
+  monitor_uart_id: monitor_uart
+  initial_mode: listen
+  description_button:
+    name: Request full description
+  actions:
+    last_action:
+      name: Last action
+    dump_button:
+      name: Dump action log
+  diagnostics:
+    controller_name:
+      name: Controller
+    session_state:
+      name: Session
+    crc_errors:
+      name: Rejected frames
+    unknown_events:
+      name: Unknown events

@@ -57,8 +57,10 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     changed = []
-    paths = list((ROOT / "components/tech_rs_gateway").glob("*.h"))
-    paths += list((ROOT / "components/tech_rs_gateway").glob("*.cpp"))
+    paths = []
+    for folder in ("components/tech_rs", "components/tech_rs_gateway"):
+        paths += list((ROOT / folder).glob("*.h"))
+        paths += list((ROOT / folder).glob("*.cpp"))
     paths += list((ROOT / "tests").glob("*.cpp"))
     paths += list((ROOT / "tests").rglob("*.h"))
 

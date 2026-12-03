@@ -73,6 +73,8 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python tools/build_assets.py
       - run: esphome compile config/esp32-c3-lpkit.yaml
+      - run: esphome compile config/lolin-s3-i3.yaml
+      - run: esphome compile config/lolin-s3-l8.yaml
   mqtt:
     runs-on: ubuntu-latest
     steps:

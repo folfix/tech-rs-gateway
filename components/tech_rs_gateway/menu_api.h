@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "controller_service.h"
+#include "../tech_rs/controller_service.h"
 
 namespace tech_rs_gateway {
 /** @brief HTTP-independent response, suitable for sending after all model locks are released. */

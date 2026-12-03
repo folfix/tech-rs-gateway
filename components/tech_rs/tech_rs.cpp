@@ -1,0 +1,391 @@
+// SPDX-License-Identifier: MIT
+#include "tech_rs.h"
+#ifdef USE_TECH_RS
+#include "esp_netif.h"
+#include "esp_system.h"
+#include "esp_wifi.h"
+#include "esphome/components/wifi/wifi_component.h"
+#include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
+#include "esphome/core/log.h"
+#ifdef USE_API
+#include "esphome/components/api/api_server.h"
+#endif
+
+namespace esphome::tech_rs {
+namespace {
+using tech_rs_gateway::GatewayEvent;
+using Direction = tech_rs_gateway::PassiveMonitor::Direction;
+
+constexpr uint32_t REFRESH_INTERVAL_MS = 500;
+constexpr uint32_t DIAGNOSTICS_INTERVAL_MS = 5000;
+constexpr size_t READ_CHUNK = 256;
+constexpr size_t STATE_TEXT_BYTES = 250;
+constexpr size_t EVENT_DETAIL_BYTES = 200;
+
+const char* log_tag(const std::string& kind) {
+    if (kind.rfind("write", 0) == 0) {
+        return "tech.write";
+    }
+
+    if (kind.rfind("unknown", 0) == 0) {
+        return "tech.unknown";
+    }
+
+    if (kind == "registration" || kind == "dhcp" || kind == "network_scan" ||
+        kind.find("metadata") != std::string::npos) {
+        return "tech.meta";
+    }
+
+    return "tech.session";
+}
+
+ControllerService::Mode mode_from_index(size_t index) {
+    switch (index) {
+    case 1:
+        return ControllerService::Mode::ModuleReadOnly;
+    case 2:
+        return ControllerService::Mode::ModuleReadWrite;
+    default:
+        return ControllerService::Mode::Listen;
+    }
+}
+
+size_t index_from_mode(ControllerService::Mode mode) {
+    switch (mode) {
+    case ControllerService::Mode::ModuleReadOnly:
+        return 1;
+    case ControllerService::Mode::ModuleReadWrite:
+        return 2;
+    default:
+        return 0;
+    }
+}
+
+std::string clip(const std::string& text, size_t limit) {
+    return text.size() <= limit ? text : text.substr(0, limit);
+}
+
+bool read_chunk(uart::UARTComponent* uart, tech_rs_gateway::Bytes& bytes) {
+    bytes.clear();
+    uint8_t byte;
+
+    while (bytes.size() < READ_CHUNK && uart->available() && uart->read_byte(&byte)) {
+        bytes.push_back(byte);
+    }
+
+    return !bytes.empty();
+}
+} // namespace
+
+void ModeSelect::control(size_t index) {
+    if (hub_) {
+        hub_->request_mode(index);
+    }
+}
+
+void DescriptionButton::press_action() {
+    if (hub_) {
+        hub_->request_description();
+    }
+}
+
+void DumpButton::press_action() {
+    if (hub_) {
+        hub_->dump_actions();
+    }
+}
+
+void TechRsHub::setup() {
+    service_.set_event_sink([this](const GatewayEvent& event) {
+        on_event(event);
+    });
+    service_.set_expected_controller(expected_controller_);
+    service_.set_poll_interval(poll_interval_);
+    mode_preference_ = global_preferences->make_preference<uint8_t>(fnv1_hash("tech_rs_mode"));
+    uint8_t saved = initial_mode_;
+
+    if (!mode_preference_.load(&saved) || saved > 2) {
+        saved = initial_mode_;
+    }
+
+    apply_mode(saved, false);
+}
+
+void TechRsHub::apply_mode(size_t index, bool save) {
+    service_.set_mode(mode_from_index(index), millis());
+
+    if (save) {
+        const uint8_t value = uint8_t(index);
+        mode_preference_.save(&value);
+    }
+
+    if (mode_select_) {
+        mode_select_->publish_state(index);
+    }
+}
+
+void TechRsHub::request_mode(size_t index) {
+    const uint32_t now = millis();
+
+    if (index > 0 && service_.mode() == ControllerService::Mode::Listen &&
+        service_.foreign_module_active(now)) {
+        on_event({GatewayEvent::Level::Warning, "mode_refused",
+                  "Another module is active on the line; staying in listen mode. Disconnect it "
+                  "and fit jumper J1 first."});
+
+        if (mode_select_) {
+            mode_select_->publish_state(size_t(0));
+        }
+
+        return;
+    }
+
+    apply_mode(index, true);
+}
+
+void TechRsHub::request_description() {
+    if (!service_.request_full_description()) {
+        on_event({GatewayEvent::Level::Warning, "description_request",
+                  "Full description can only be requested in an active module session"});
+    }
+}
+
+void TechRsHub::write(const std::string& key, int value) {
+    service_.request_write(key, std::to_string(value), std::nullopt, millis());
+}
+
+void TechRsHub::zone_mode(int zone, int mode, int minutes, int target) {
+    service_.request_zone_mode(zone, mode, minutes, target, 0, millis());
+}
+
+void TechRsHub::zone_state(int zone, bool on) {
+    service_.request_zone_state(zone, on, millis());
+}
+
+void TechRsHub::loop() {
+    const uint32_t now = millis();
+    tech_rs_gateway::Bytes bytes;
+
+    if (controller_uart_ && read_chunk(controller_uart_, bytes)) {
+        if (service_.mode() == ControllerService::Mode::Listen) {
+            service_.observe(Direction::Controller, bytes, now);
+        } else {
+            service_.receive(
+                bytes, now,
+                [this](const tech_rs_gateway::Bytes& out) {
+                    controller_uart_->write_array(out.data(), out.size());
+                },
+                [this](const char* status) {
+                    if (last_status_ != status) {
+                        last_status_ = status;
+                        ESP_LOGD("tech.session", "%s", status);
+                    }
+                });
+        }
+    }
+
+    if (monitor_uart_ && read_chunk(monitor_uart_, bytes)) {
+        service_.observe(Direction::Module, bytes, now);
+    }
+
+    if (now - last_service_ >= tech_rs_gateway::timing::SERVICE_INTERVAL_MS) {
+        last_service_ = now;
+        service_.tick(now);
+    }
+
+    if (service_.mode() != ControllerService::Mode::Listen &&
+        now - last_reconnect_ >= tech_rs_gateway::timing::RECONNECT_INTERVAL_MS) {
+        last_reconnect_ = now;
+
+        if (wifi::global_wifi_component->is_connected() &&
+            service_.reconnect_due(now, esp_get_free_heap_size())) {
+            reconnect(now);
+        }
+    }
+
+    if (now - last_refresh_ >= REFRESH_INTERVAL_MS) {
+        last_refresh_ = now;
+        const bool online = service_.snapshot(now).online;
+
+        for (auto* binding : bindings_) {
+            binding->refresh(this, now, online);
+        }
+    }
+
+    if (now - last_diagnostics_ >= DIAGNOSTICS_INTERVAL_MS) {
+        last_diagnostics_ = now;
+        publish_diagnostics(now);
+    }
+
+#if defined(USE_API) && defined(USE_API_HOMEASSISTANT_SERVICES)
+    while (!unsent_.empty() && api::global_api_server && api::global_api_server->is_connected()) {
+        send_event(unsent_.front());
+        unsent_.pop_front();
+    }
+#endif
+}
+
+void TechRsHub::publish_diagnostics(uint32_t now) {
+    const auto stats = service_.monitor_stats();
+
+    if (controller_name_ && controller_name_->state != service_.controller_name() &&
+        !service_.controller_name().empty()) {
+        controller_name_->publish_state(service_.controller_name());
+    }
+
+    if (session_state_) {
+        std::string state;
+        const bool online = service_.snapshot(now).online;
+
+        if (service_.mode() == ControllerService::Mode::Listen) {
+            state = std::string("listen; controller ") + (online ? "active" : "silent") +
+                    "; other module " +
+                    (service_.foreign_module_active(now) ? "active" : "not heard");
+        } else {
+            state = std::string(service_.mode() == ControllerService::Mode::ModuleReadOnly
+                                    ? "module read-only; "
+                                    : "module read-write; ") +
+                    (online ? "online" : "connecting");
+        }
+
+        if (service_.controller_mismatch()) {
+            state += "; CONTROLLER TYPE MISMATCH";
+        }
+
+        if (session_state_->state != state) {
+            session_state_->publish_state(state);
+        }
+    }
+
+    if (crc_errors_) {
+        crc_errors_->publish_state(stats.rejected[0] + stats.rejected[1]);
+    }
+
+    if (unknown_events_) {
+        unknown_events_->publish_state(unknown_count_);
+    }
+}
+
+void TechRsHub::on_event(const GatewayEvent& event) {
+    const char* tag = log_tag(event.kind);
+
+    switch (event.level) {
+    case GatewayEvent::Level::Debug:
+        ESP_LOGD(tag, "%s %s", event.message.c_str(), event.detail.c_str());
+        return;
+    case GatewayEvent::Level::Info:
+        ESP_LOGI(tag, "%s", event.message.c_str());
+        break;
+    case GatewayEvent::Level::Warning:
+        ESP_LOGW(tag, "%s %s", event.message.c_str(), event.detail.c_str());
+        break;
+    case GatewayEvent::Level::Unknown:
+        ++unknown_count_;
+        ESP_LOGW(tag, "UNKNOWN %s | %s", event.message.c_str(), event.detail.c_str());
+        break;
+    }
+
+    Action action{millis(), event};
+    actions_.push_back(action);
+
+    while (actions_.size() > queue_size_) {
+        actions_.pop_front();
+    }
+
+    if (last_action_) {
+        last_action_->publish_state(
+            clip(std::string(tech_rs_gateway::level_name(event.level)) + ": " + event.message,
+                 STATE_TEXT_BYTES));
+    }
+
+    if (!fire_events_) {
+        return;
+    }
+
+#if defined(USE_API) && defined(USE_API_HOMEASSISTANT_SERVICES)
+    if (api::global_api_server && api::global_api_server->is_connected() && unsent_.empty()) {
+        send_event(action);
+        return;
+    }
+#endif
+
+    unsent_.push_back(action);
+
+    while (unsent_.size() > queue_size_) {
+        unsent_.pop_front();
+    }
+}
+
+void TechRsHub::send_event(const Action& action) {
+#if defined(USE_API) && defined(USE_API_HOMEASSISTANT_SERVICES)
+    const std::string service = "esphome.tech_rs_action";
+    const std::string level = tech_rs_gateway::level_name(action.event.level);
+    const std::string detail = clip(action.event.detail, EVENT_DETAIL_BYTES);
+    const std::string age = std::to_string((millis() - action.at) / 1000);
+    const std::string controller = service_.controller_name();
+    api::HomeassistantActionRequest request;
+    request.service = StringRef(service);
+    request.is_event = true;
+    request.data.init(6);
+    const std::pair<const char*, const std::string*> fields[] = {
+        {"kind", &action.event.kind},       {"level", &level},
+        {"message", &action.event.message}, {"detail", &detail},
+        {"controller", &controller},        {"age_s", &age}};
+
+    for (const auto& [key, value] : fields) {
+        auto& entry = request.data.emplace_back();
+        entry.key = StringRef(key);
+        entry.value = StringRef(*value);
+    }
+
+    api::global_api_server->send_homeassistant_action(request);
+#else
+    (void)action;
+#endif
+}
+
+void TechRsHub::dump_actions() {
+    const uint32_t now = millis();
+    ESP_LOGI("tech.session", "Action log, %u entries, oldest first:", unsigned(actions_.size()));
+
+    for (const auto& action : actions_) {
+        ESP_LOGI("tech.session", "  -%us %s %s: %s %s", unsigned((now - action.at) / 1000),
+                 tech_rs_gateway::level_name(action.event.level), action.event.kind.c_str(),
+                 action.event.message.c_str(), action.event.detail.c_str());
+    }
+}
+
+void TechRsHub::reconnect(uint32_t now) {
+    auto* netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    esp_netif_ip_info_t info{};
+    esp_netif_dns_info_t dns{};
+    uint8_t mac[6]{};
+
+    if (!netif || esp_netif_get_ip_info(netif, &info) != ESP_OK ||
+        esp_netif_get_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns) != ESP_OK ||
+        dns.ip.type != ESP_IPADDR_TYPE_V4 || esp_wifi_get_mac(WIFI_IF_STA, mac) != ESP_OK) {
+        return;
+    }
+
+    const auto octets = [](uint32_t value) {
+        const auto* bytes = reinterpret_cast<const uint8_t*>(&value);
+        return tech_rs_gateway::Bytes(bytes, bytes + 4);
+    };
+    service_.configure_network(tech_rs_gateway::Bytes(mac, mac + 6), octets(info.ip.addr),
+                               octets(info.netmask.addr), octets(info.gw.addr),
+                               octets(dns.ip.u_addr.ip4.addr));
+    service_.restart(now);
+    ESP_LOGI("tech.session", "Starting Internet-module session");
+}
+
+void TechRsHub::dump_config() {
+    ESP_LOGCONFIG("tech_rs", "TECH RS gateway:");
+    ESP_LOGCONFIG("tech_rs", "  Expected controller: %s",
+                  expected_controller_[0] ? expected_controller_ : "(any)");
+    ESP_LOGCONFIG("tech_rs", "  Monitor UART: %s", monitor_uart_ ? "yes" : "no");
+    ESP_LOGCONFIG("tech_rs", "  Poll interval: %u ms", unsigned(poll_interval_));
+    ESP_LOGCONFIG("tech_rs", "  Entities: %u", unsigned(bindings_.size()));
+}
+} // namespace esphome::tech_rs
+#endif

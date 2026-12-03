@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "gateway.h"
-#include "controller_service.h"
+#include "../tech_rs/controller_service.h"
 #include "dynamic_menu_web.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"

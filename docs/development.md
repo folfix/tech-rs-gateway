@@ -8,7 +8,8 @@ commands are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 | Directory | Contents |
 |---|---|
-| `components/tech_rs_gateway/` | Transport, menu model, web handler, MQTT and ESPHome adapter |
+| `components/tech_rs/` | Protocol core (transport, session, listen-only monitor, record audit, menu model) and the native ESPHome component |
+| `components/tech_rs_gateway/` | Web handler, MQTT bridge and the include-based ESPHome adapter of `config/esp32-c3-lpkit.yaml` |
 | `config/` | Reference board and local-configuration examples |
 | `web/` | HTML, CSS, JavaScript and interface translations |
 | `vendor/emodul/` | Controller-label dictionaries |
@@ -62,7 +63,13 @@ esphome compile config/esp32-c3-lpkit.yaml
 ```
 
 The host runners link the same implementation files as firmware and enable
-AddressSanitizer/UndefinedBehaviorSanitizer. The label test additionally needs
+AddressSanitizer/UndefinedBehaviorSanitizer. `CXX` may contain arguments, so on Windows the
+`ziglang` package works as the compiler: set `CXX="python -m ziglang c++"` and
+`HOST_SANITIZERS=0`. `HOST_TESTS` limits a run to named suites, for example `monitor audit`.
+
+The native component is checked by `esphome compile config/lolin-s3-i3.yaml` and
+`config/lolin-s3-l8.yaml`. On Windows run ESPHome from PowerShell or cmd; the ESP-IDF
+installer refuses an MSYS shell such as Git Bash. The label test additionally needs
 the host zlib development library. On Debian/Ubuntu, install `zlib1g-dev`.
 
 UI tests intercept requests using synthetic data. Dictionary delivery tests use

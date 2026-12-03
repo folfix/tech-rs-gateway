@@ -40,6 +40,7 @@ def build_identity(language="en", root=ROOT):
     }
     files = [root / "VERSION"]
     for folder, suffixes in (
+        ("components/tech_rs", {".h", ".cpp"}),
         ("components/tech_rs_gateway", {".h", ".cpp"}),
         ("web", {".js", ".html", ".css", ".json"}),
         ("vendor/emodul", {".json"}),
