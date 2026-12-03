@@ -75,6 +75,7 @@
         "action_sent": "Akcja wysłana; oczekiwanie na potwierdzenie transmisji",
         "action_delivered": "Akcja przekazana sterownikowi; wykonanie niepotwierdzone",
         "busy": "Inny zapis jest w toku",
+        "deferred": "Czeka na zakończenie bieżącego zapisu",
         "offline": "TECH nie jest połączony",
         "missing_item": "Pozycja nie istnieje",
         "stale_metadata": "Opis pozycji jest starszy niż 10 minut",

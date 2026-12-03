@@ -27,7 +27,9 @@ enum class ResultCode {
     CommandsDisabled,
     InvalidSession,
     MissingParameter,
-    InvalidRequest
+    InvalidRequest,
+    /// Waits for the write in progress; the newest value per item is sent after it.
+    Deferred
 };
 
 /** @brief Owned, machine-readable result. Item and value identify the operation. */

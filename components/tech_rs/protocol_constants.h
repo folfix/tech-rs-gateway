@@ -118,6 +118,8 @@ constexpr uint32_t TRANSFER_TIMEOUT_MS = 30000;
 /// An announcement without a ready route is sent again after this, as the ST-507 does.
 constexpr uint32_t ANNOUNCE_RETRY_MS = 5000;
 constexpr uint32_t READBACK_TIMEOUT_MS = 120000;
+/// A write waiting for the current one is dropped if it could not start within this time.
+constexpr uint32_t DEFERRED_WRITE_MAX_AGE_MS = 60000;
 constexpr uint32_t SERVICE_INTERVAL_MS = 250;
 constexpr uint32_t RECONNECT_INTERVAL_MS = 5000;
 constexpr uint32_t RECOVERY_INTERVAL_MS = 60000;
@@ -155,6 +157,8 @@ constexpr size_t RECOVERY_HEAP_BYTES = 80000;
 constexpr size_t MENU_PAGE_SIZE = 24;
 constexpr unsigned MAX_PARENT_DEPTH = 32;
 constexpr unsigned MAX_RELOAD_ATTEMPTS = 2;
+/// Items with a write waiting for the current one; the newest value per item is kept.
+constexpr size_t MAX_DEFERRED_WRITES = 16;
 } // namespace limits
 
 namespace menu_type {
@@ -162,6 +166,8 @@ constexpr int GROUP = 0;
 constexpr int NUMBER = 1;
 constexpr int RAW_NUMBER = 2;
 constexpr int OTHER_NUMBER = 3;
+/// Minutes, shown as hh:mm or a time of day; written as raw minutes like type 1.
+constexpr int MINUTES = 4;
 constexpr int BOOLEAN = 10;
 constexpr int CHOICE = 11;
 constexpr int SCHEDULE = 12;
@@ -170,6 +176,15 @@ constexpr int ACTION = 20;
 constexpr int CURVE = 30;
 /// Controller-wide choice on the L-8 (operating mode); encoded like CHOICE.
 constexpr int CONTROLLER_CHOICE = 111;
+
+/**
+ * @brief Tells the numeric menu types, written as an integer within `min, max`.
+ * @param type Menu record type, field 2.
+ * @return true for types 1–3 and minutes (4).
+ */
+constexpr bool numeric(int type) {
+    return (type >= NUMBER && type <= OTHER_NUMBER) || type == MINUTES;
+}
 } // namespace menu_type
 
 namespace overview_type {

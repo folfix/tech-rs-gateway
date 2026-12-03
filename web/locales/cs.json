@@ -75,6 +75,7 @@
         "action_sent": "Akce odeslána; čeká na potvrzení přenosu",
         "action_delivered": "Akce předána regulátoru; provedení neověřeno",
         "busy": "Jiný zápis ještě probíhá",
+        "deferred": "Čeká na dokončení probíhajícího zápisu",
         "offline": "TECH není připojen",
         "missing_item": "Položka neexistuje",
         "stale_metadata": "Popis položky je starší než 10 minut",

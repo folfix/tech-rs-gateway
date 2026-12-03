@@ -74,6 +74,57 @@ int main() {
     assert(service.request_write("MU:65535", "31", "30", peer.now).accepted());
     assert(peer.dispatch_write() == "<X|0.0.1|65535,31>");
 
+    // Quick changes from Home Assistant end on the last value: a write without an expected
+    // value waits for the one in progress, and a newer value for the same item replaces it.
+    ControllerService quick;
+    ControllerPeer quick_peer(quick);
+    quick_peer.initialize();
+    quick_peer.text("<MU|1.0.0|1|101,0,1,1,759,0,0,30,10,50,30,1035>");
+    // The controller sends the readback after the next poll exchange, as on the line.
+    const auto readback = [&](const std::string& value) {
+        quick_peer.idle();
+        quick_peer.ready();
+        quick_peer.ack(4);
+        quick_peer.text("<MU|1.0.0|0|101,0,1,1,759,0,0," + value + ",10,50,30,1035>");
+    };
+    assert(quick.request_write("MU:101", "31", std::nullopt, quick_peer.now).accepted());
+    assert(quick.request_write("MU:101", "32", std::nullopt, quick_peer.now).code ==
+           ResultCode::Deferred);
+    assert(quick.request_write("MU:101", "33", std::nullopt, quick_peer.now).code ==
+           ResultCode::Deferred);
+    // A caller that names the expected value still gets the compare-and-set refusal.
+    assert(quick.request_write("MU:101", "34", "30", quick_peer.now).code == ResultCode::Busy);
+    assert(quick_peer.dispatch_write() == "<X|0.0.1|101,31>");
+    readback("31");
+    // The confirmation of 31 starts the newest waiting value at once; 32 is never sent.
+    assert(quick.snapshot(quick_peer.now).busy());
+    assert(quick_peer.dispatch_write() == "<X|0.0.1|101,33>");
+    readback("33");
+    assert(quick.snapshot(quick_peer.now).result.code == ResultCode::Confirmed);
+    assert(!quick.snapshot(quick_peer.now).busy());
+
+    // A waiting value the controller already has after the write in progress is not sent.
+    assert(quick.request_write("MU:101", "34", std::nullopt, quick_peer.now).accepted());
+    assert(quick.request_write("MU:101", "34", std::nullopt, quick_peer.now).code ==
+           ResultCode::Deferred);
+    assert(quick_peer.dispatch_write() == "<X|0.0.1|101,34>");
+    readback("34");
+    const auto sent_before = quick_peer.transmitted.size();
+    quick.tick(++quick_peer.now);
+    quick_peer.idle();
+    assert(!quick.snapshot(quick_peer.now).busy());
+    assert(quick.snapshot(quick_peer.now).result.code == ResultCode::Confirmed);
+    assert(quick_peer.transmitted.size() == sent_before + 1);
+    assert(quick_peer.last_data() == Bytes({3, 2}));
+
+    // Type 4 (minutes, the i-3+ circulation pump times) is written as raw minutes like type 1.
+    quick_peer.text("<MI|1.0.0|1|10351,0,4,1,161,0,81,20,0,240,5,0>");
+    assert(quick.page("MI", 0, quick_peer.now).rows[0].writable);
+    assert(quick.request_write("MI:10351", "241", std::nullopt, quick_peer.now).code ==
+           ResultCode::OutOfRange);
+    assert(quick.request_write("MI:10351", "19", std::nullopt, quick_peer.now).accepted());
+    assert(quick_peer.dispatch_write() == "<X|0.0.1|10351,19>");
+
     size_t heap = 47000;
     ControllerService limited([&] {
         return heap;
@@ -86,6 +137,6 @@ int main() {
     limited_peer.text(menu);
     assert(!limited.snapshot(limited_peer.now).overflow);
     assert(limited.page("MU", 0, limited_peer.now).total == 3);
-    std::cout << "PASS: public service validation, write states, fresh readback, actions and "
-                 "memory recovery\n";
+    std::cout << "PASS: public service validation, write states, fresh readback, actions, "
+                 "deferred writes, minutes and memory recovery\n";
 }

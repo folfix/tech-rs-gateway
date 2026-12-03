@@ -240,6 +240,8 @@ readback in the captures: types 1, 4 and 10; with eModul through the gateway in 
 - One command may carry several items: the Home Assistant tech integration sent
   `<X|0.0.1|2320,32|2420,30|2401,0>`.
 
+- The gateway writes type 4 like type 1, so the circulation pump's run and pause times
+  (10350, 10351, minutes) can be changed from Home Assistant.
 - One write was read back differently: item 10351 (type 4, range 0–240) written
   as 14 came back as 16. A later write of 20 came back as 20. The cause is unknown.
 - A change made on the controller panel arrives as an ordinary MU record without

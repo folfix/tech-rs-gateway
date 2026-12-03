@@ -80,7 +80,7 @@ class RecordTextSensor : public text_sensor::TextSensor, public RecordBinding {
     void refresh(TechRsHub* hub, uint32_t now, bool online) override;
 };
 
-/** @brief Writable menu number (types 1–3); the value is written through `<X>`. */
+/** @brief Writable menu number (types 1–4); the value is written through `<X>`. */
 class RecordNumber : public number::Number, public RecordBinding {
   public:
     /**

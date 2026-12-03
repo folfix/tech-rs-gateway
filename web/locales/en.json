@@ -75,6 +75,7 @@
         "action_sent": "Action sent; awaiting transfer acknowledgment",
         "action_delivered": "Action delivered to controller; execution unverified",
         "busy": "Another write is in progress",
+        "deferred": "Waits for the write in progress",
         "offline": "TECH is disconnected",
         "missing_item": "Item does not exist",
         "stale_metadata": "Item metadata is older than 10 minutes",

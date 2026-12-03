@@ -1,4 +1,4 @@
-"""Writable menu numbers of TECH controllers (menu types 1-3)."""
+"""Writable menu numbers of TECH controllers (menu types 1-4)."""
 
 import esphome.codegen as cg
 from esphome.components import number

@@ -237,6 +237,9 @@ class ControllerService {
      * @return Structured acceptance/error; acceptance is not controller readback.
      * @note Refused with CommandsDisabled in Listen and ModuleReadOnly modes and while the
      * controller type differs from the configuration.
+     * @note A scalar write without @p expected that arrives while another write is in
+     * progress is Deferred instead of refused as Busy: the newest value per item waits and is
+     * sent once the gateway is idle, so quick changes from Home Assistant end on the last value.
      */
     tech_rs_gateway::OperationResult request_write(const std::string& key, const std::string& value,
                                                    const std::optional<std::string>& expected,
@@ -295,6 +298,14 @@ class ControllerService {
     };
 
     RecordWrite record_write_;
+
+    /// A scalar write waiting for the one in progress; guarded by the menu mutex.
+    struct DeferredWrite {
+        std::string key, value;
+        uint32_t requested = 0;
+    };
+
+    std::vector<DeferredWrite> deferred_;
 
     tech_rs_gateway::ControllerStatus snapshot_locked(uint32_t now) const;
     void sent(int id, int value, uint32_t now);

@@ -32,7 +32,7 @@ std::optional<MqttProjection> project_mqtt_item(const ItemSnapshot& snapshot,
 
     std::string component, value;
 
-    if (!su && type >= menu_type::NUMBER && type <= menu_type::OTHER_NUMBER && i.f.size() > 9) {
+    if (!su && menu_type::numeric(type) && i.f.size() > 9) {
         int minimum, maximum;
 
         if (!DynamicMenu::integer(i.f[menu_field::MINIMUM], minimum) ||

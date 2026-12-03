@@ -85,7 +85,7 @@ bool known_menu_type(int type) {
     case menu_type::NUMBER:
     case menu_type::RAW_NUMBER:
     case menu_type::OTHER_NUMBER:
-    case 4:
+    case menu_type::MINUTES:
     case 5:
     case menu_type::BOOLEAN:
     case menu_type::CHOICE:
@@ -199,7 +199,7 @@ void RecordAudit::check_menu(const std::vector<std::string>& fields, const std::
     if (type == menu_type::GROUP) {
         // The i-3+ sometimes ends a group record with an empty eighth field.
         expected = count == 7 || (count == 8 && fields.back().empty());
-    } else if (type >= menu_type::NUMBER && type <= menu_type::OTHER_NUMBER) {
+    } else if (menu_type::numeric(type)) {
         expected = count == 12;
     } else if (type == menu_type::BOOLEAN) {
         expected = count == 9;

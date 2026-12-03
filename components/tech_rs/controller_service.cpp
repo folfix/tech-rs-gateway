@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "controller_service.h"
 #include "binary_records.h"
+#include <algorithm>
 #include <cstdlib>
 
 using namespace tech_rs_gateway;
@@ -822,6 +823,7 @@ OperationResult ControllerService::request_write(const std::string& key, const s
     }
 
     OperationResult result;
+    std::string replaced;
 
     {
         std::lock_guard<std::mutex> lock(menu_.mutex);
@@ -837,12 +839,35 @@ OperationResult ControllerService::request_write(const std::string& key, const s
             const auto code = action ? menu_.request_action(key, value, previous, now)
                                      : menu_.request(key, value, previous, now);
             result = code == ResultCode::Queued ? menu_.result : OperationResult{code, key};
+
+            // Without an expected value the caller wants the item to end on this value, as a
+            // Home Assistant number does: keep the newest one for after the write in progress.
+            if (code == ResultCode::Busy && !action && !expected) {
+                auto waiting =
+                    std::find_if(deferred_.begin(), deferred_.end(), [&](const DeferredWrite& w) {
+                        return w.key == key;
+                    });
+
+                if (waiting != deferred_.end()) {
+                    replaced = waiting->value;
+                    waiting->value = value;
+                    waiting->requested = now;
+                    result = {ResultCode::Deferred, key};
+                } else if (deferred_.size() < limits::MAX_DEFERRED_WRITES) {
+                    deferred_.push_back({key, value, now});
+                    result = {ResultCode::Deferred, key};
+                }
+            }
         }
     }
 
     if (result.code == ResultCode::Queued) {
         last_result_ = ResultCode::Queued;
         emit(GatewayEvent::Level::Info, "write_requested", "Writing " + key + " = " + value);
+    } else if (result.code == ResultCode::Deferred) {
+        emit(GatewayEvent::Level::Info, "write_deferred",
+             "Write " + key + " = " + value + " waits for the write in progress" +
+                 (replaced.empty() ? std::string() : " and replaces " + replaced));
     } else {
         emit(GatewayEvent::Level::Warning, "write_rejected",
              "Write " + key + " = " + value + " rejected: " + result_code(result.code));
@@ -890,11 +915,16 @@ void ControllerService::acknowledged(int id, int value) {
 void ControllerService::tick(uint32_t now) {
     const auto session = session_.snapshot();
     bool ask_description = false;
+    enum class Next { None, Started, Rejected, Dropped, Unneeded } next_outcome = Next::None;
+    DeferredWrite next;
+    ResultCode next_code = ResultCode::None;
 
     {
         std::lock_guard<std::mutex> lock(menu_.mutex);
 
         if (mode_ == Mode::Listen) {
+            deferred_.clear();
+
             const auto stats = monitor_.stats();
             const size_t controller = size_t(Direction::Controller);
             menu_.online = stats.seen[controller] &&
@@ -940,6 +970,31 @@ void ControllerService::tick(uint32_t now) {
                 menu_.result = {ResultCode::Reconnected, menu_.key, menu_.value, true};
             }
 
+            if (mode_ != Mode::ModuleReadWrite || mismatch_) {
+                deferred_.clear();
+            }
+
+            // Start the oldest waiting write once the previous one has ended and been reported.
+            if (menu_.write_state == WriteState::Idle && menu_.online && !deferred_.empty() &&
+                menu_.result.code == last_result_) {
+                next = deferred_.front();
+                deferred_.erase(deferred_.begin());
+                auto it = menu_.items.find(next.key);
+                const auto current =
+                    it != menu_.items.end() && it->second.f.size() > menu_field::VALUE
+                        ? it->second.f[menu_field::VALUE]
+                        : std::string();
+
+                if (now - next.requested > timing::DEFERRED_WRITE_MAX_AGE_MS) {
+                    next_outcome = Next::Dropped;
+                } else if (next.value == current) {
+                    next_outcome = Next::Unneeded;
+                } else {
+                    next_code = menu_.request(next.key, next.value, current, now);
+                    next_outcome = next_code == ResultCode::Queued ? Next::Started : Next::Rejected;
+                }
+            }
+
             // A resumed session may never resend the description; ask for it once.
             ask_description = menu_.online && !menu_.full_description && !description_requested_ &&
                               now - session.started > timing::DESCRIPTION_WAIT_MS;
@@ -947,6 +1002,29 @@ void ControllerService::tick(uint32_t now) {
     }
 
     report_result();
+    const auto waited = "Write " + next.key + " = " + next.value;
+
+    switch (next_outcome) {
+    case Next::Started:
+        last_result_ = ResultCode::Queued;
+        emit(GatewayEvent::Level::Info, "write_requested",
+             "Writing " + next.key + " = " + next.value + " after the previous write");
+        break;
+    case Next::Rejected:
+        emit(GatewayEvent::Level::Warning, "write_rejected",
+             waited + " rejected: " + result_code(next_code));
+        break;
+    case Next::Dropped:
+        emit(GatewayEvent::Level::Warning, "write_dropped",
+             waited + " dropped: it waited too long for the write in progress");
+        break;
+    case Next::Unneeded:
+        emit(GatewayEvent::Level::Info, "write_skipped",
+             waited + " skipped: the controller already has this value");
+        break;
+    case Next::None:
+        break;
+    }
 
     if (record_write_.active && !record_write_.queued && mode_ != Mode::Listen &&
         session_.queue_text(record_write_.text)) {

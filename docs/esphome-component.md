@@ -47,6 +47,11 @@ changes, mode changes, controller type mismatches and anything it cannot decode.
   connection has subscribed to Home Assistant actions; a log viewer connected without Home
   Assistant does not take them.
 - **"Last action" text sensor** with the newest message.
+- **Writes one at a time:** the controller takes one setting per transfer. A number, switch
+  or select changed while another write is in progress waits, and a newer value for the
+  same item replaces the waiting one, so quick changes in Home Assistant end on the last
+  value (`Write … waits for the write in progress`). A waiting value the controller already
+  has is skipped, and one that could not start within 60 s is dropped with a warning.
 - **"Dump action log" button**: writes the retained actions to the ESP log.
 - **ESP log tags:** `tech.session`, `tech.meta` (registration, DHCP, metadata), `tech.write`
   and `tech.unknown`. `tech.frame` at DEBUG logs the raw bytes received from the controller
@@ -69,7 +74,7 @@ unknown events.
 | `sensor` | `item`, `field`, `multiplier` | `field` is an index or a name: `temperature`, `currentTemp`, `returnTemp`, `openingPercentage`, `valvePump`, `setTemp`, `status`, `value`. Overview tiles (`SU`) default to `temperature`, menus to `value`. A tile that reports itself not working publishes no temperature (`temperature`, `currentTemp`, `returnTemp`, `value`, numeric indexes); a valve's opening, pump and set values stay, as in the tech integration. |
 | `binary_sensor` | `item`, `field` | On when the field is non-zero; tiles default to `status`. |
 | `text_sensor` | `item`, `field` | Without `field` it shows the raw record (diagnostics). |
-| `number` | `item`, `min_value`, `max_value`, `step`, `multiplier` | Menu types 1–3. |
+| `number` | `item`, `min_value`, `max_value`, `step`, `multiplier` | Menu types 1–4; type 4 is minutes, written as raw minutes. |
 | `switch` | `item` | Menu type 10. |
 | `select` | `item`, `options` (`value: label`) | Menu types 11 and 111. |
 

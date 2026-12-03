@@ -199,8 +199,7 @@ bool DynamicMenu::writable(const Item& i) const {
     }
 
     int type = field(i, menu_field::TYPE);
-    return (type >= menu_type::NUMBER && type <= menu_type::OTHER_NUMBER &&
-            i.f.size() > menu_field::MAXIMUM) ||
+    return (menu_type::numeric(type) && i.f.size() > menu_field::MAXIMUM) ||
            (type == menu_type::BOOLEAN && i.f.size() > menu_field::MINIMUM) ||
            ((type == menu_type::CHOICE || type == menu_type::CONTROLLER_CHOICE) &&
             i.f.size() > menu_field::OPTION_VALUE) ||
@@ -393,7 +392,7 @@ ResultCode DynamicMenu::request(const std::string& k, const std::string& v,
 
     int t = field(i, menu_field::TYPE);
 
-    if (t >= menu_type::NUMBER && t <= menu_type::OTHER_NUMBER &&
+    if (menu_type::numeric(t) &&
         (n < field(i, menu_field::MINIMUM) || n > field(i, menu_field::MAXIMUM))) {
         return ResultCode::OutOfRange;
     }

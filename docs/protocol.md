@@ -124,7 +124,7 @@ Description codes resolve through the [shared dictionaries](development.md#share
 | Type | Gateway interpretation |
 |---|---|
 | Menu 0 | Hierarchical group |
-| Menu 1–3 | Integer/raw numeric value and bounds |
+| Menu 1–4 | Integer/raw numeric value and bounds (4: minutes) |
 | Menu 10 | Boolean value |
 | Menu 11 | Enumeration of label codes and numeric option values |
 | Menu 20 | Optional action dialog; confirmation values by subtype: 0→2, 1→1, 2→3 |
