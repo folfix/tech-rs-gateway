@@ -399,6 +399,8 @@ void TechRsHub::dump_actions() {
 }
 
 void TechRsHub::reconnect(uint32_t now) {
+    on_event({GatewayEvent::Level::Info, "session",
+              "Starting a new module session: " + service_.reconnect_reason()});
     auto* netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_netif_ip_info_t info{};
     esp_netif_dns_info_t dns{};

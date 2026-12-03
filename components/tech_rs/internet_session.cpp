@@ -87,7 +87,8 @@ void InternetSession::start(uint32_t now) {
     stream_.reset();
 }
 
-void InternetSession::stop() {
+void InternetSession::stop(const char* reason) {
+    stop_reason_ = reason;
     active_ = false;
     transfer_ = TransferState::Idle;
     pending_.clear();
@@ -149,7 +150,7 @@ void InternetSession::feed(const Bytes& bytes, uint32_t now, const Sender& send,
 
     if ((receiving_ && now - receive_progress_ >= timing::SESSION_TIMEOUT_MS) ||
         (transfer_ != TransferState::Idle && now - write_at_ > timing::TRANSFER_TIMEOUT_MS)) {
-        stop();
+        stop("Transfer timed out");
         log("Transfer timed out; reconnecting");
         return;
     }
@@ -255,7 +256,7 @@ InternetSession::ReceiveResult InternetSession::receive(uint16_t opcode, const B
         // Binary and startup transfers are acknowledged byte by byte like the ST-507 does.
         if (incoming_open_ && incoming_type_ != protocol::TEXT_TRANSFER) {
             if (incoming_.size() + data.size() - 2 > protocol::MAX_TEXT_BYTES) {
-                stop();
+                stop("Binary transfer exceeds size limit");
                 log("Binary transfer exceeds size limit");
                 return result;
             }
@@ -282,7 +283,7 @@ InternetSession::ReceiveResult InternetSession::receive(uint16_t opcode, const B
             text_.append(first, data.end());
 
             if (text_.size() > protocol::MAX_TEXT_BYTES) {
-                stop();
+                stop("Text exceeds size limit");
                 log("Text exceeds size limit");
                 return result;
             }
@@ -316,7 +317,7 @@ InternetSession::ReceiveResult InternetSession::receive(uint16_t opcode, const B
             incoming_open_ = false;
 
             if (text_open_) {
-                stop();
+                stop("Premature text transfer end");
                 log("Premature text transfer end");
             }
         }
@@ -335,7 +336,7 @@ InternetSession::Bytes InternetSession::initialization_message() {
         return {3, 1};
     case InitStep::Announce:
         if (metadata_.size() < 2) {
-            stop();
+            stop("No metadata to announce");
             return {};
         }
 
@@ -381,7 +382,7 @@ InternetSession::Bytes InternetSession::read_message(const Bytes& route, uint32_
 
     // An unanswered read must not leave future requests waiting forever.
     if (read_step_ != ReadStep::Idle && now - last_read_ > timing::TRANSFER_TIMEOUT_MS) {
-        stop();
+        stop("Unanswered read request");
     }
 
     return {3, 2};
@@ -475,7 +476,7 @@ void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& se
     }
 
     if (!data) {
-        stop();
+        stop("Missing data field");
         log("Missing data field");
         return;
     }
@@ -497,7 +498,7 @@ void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& se
                             word(&(*data)[4]) == protocol::STARTUP_TRANSFER;
 
     if (!short_route && !long_route && !cold_start) {
-        stop();
+        stop("Invalid route acknowledgment");
         log("Invalid route acknowledgment");
         return;
     }
@@ -511,14 +512,14 @@ void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& se
     }
 
     if (data->size() < 2) {
-        stop();
+        stop("Data field too short");
         return;
     }
 
     const auto opcode = word(data->data());
 
     if (opcode != protocol::ANNOUNCE && opcode != protocol::DATA && opcode != protocol::IDLE) {
-        stop();
+        stop("Unsupported message opcode");
         log("Unsupported message opcode");
         return;
     }

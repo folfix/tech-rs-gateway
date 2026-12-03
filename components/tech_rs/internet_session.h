@@ -80,10 +80,20 @@ class InternetSession {
     void start(uint32_t now);
     /**
      * @brief Stops packet processing and clears outgoing transfer state.
+     * @param reason Why the session stopped, kept for stop_reason().
      * @note Does not change controller settings; start() resets the remaining buffered/session
      * state.
      */
-    void stop();
+    void stop(const char* reason = "Stopped");
+
+    /**
+     * @brief Tells why the session last stopped.
+     * @return Static text, for example "Transfer timed out"; "Stopped" for a plain stop.
+     */
+    const char* stop_reason() const {
+        return stop_reason_;
+    }
+
     /**
      * @brief Copies current session flags and timestamps.
      * @return Owned session snapshot; access from the same thread as feed().
@@ -153,6 +163,7 @@ class InternetSession {
     Callbacks callbacks_;
     tech_rs_gateway::FrameStream stream_;
     bool active_ = false, initialized_ = false, receiving_ = false, text_open_ = false;
+    const char* stop_reason_ = "Not started";
     bool incoming_open_ = false;
     uint16_t incoming_type_ = 0;
     size_t incoming_expected_ = 0;

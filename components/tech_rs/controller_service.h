@@ -96,6 +96,15 @@ class ControllerService {
      * @note Main-loop only. An eligible memory-recovery check increments its bounded retry counter.
      */
     bool reconnect_due(uint32_t now, size_t heap);
+
+    /**
+     * @brief Tells why reconnect_due() last asked for a new session.
+     * @return Reason text, empty before the first reconnect.
+     */
+    const std::string& reconnect_reason() const {
+        return reconnect_reason_;
+    }
+
     /**
      * @brief Processes a UART chunk and routes session events to the locked menu model.
      * @param bytes Received octets; chunks need not be complete frames.
@@ -271,6 +280,7 @@ class ControllerService {
     std::string expected_controller_, controller_name_;
     bool mismatch_ = false, description_requested_ = false;
     uint32_t recovery_exchanges_ = 0, recovery_started_ = 0;
+    std::string reconnect_reason_;
     tech_rs_gateway::ResultCode last_result_ = tech_rs_gateway::ResultCode::None;
 
     /// A record write in flight: text to send and the mode record values expected back.

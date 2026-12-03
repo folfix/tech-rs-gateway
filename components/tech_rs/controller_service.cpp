@@ -29,6 +29,8 @@ ControllerService::ControllerService(std::function<size_t()> available_heap)
     : available_heap_(std::move(available_heap)) {
     InternetSession::Callbacks callbacks;
     callbacks.text = [this](const std::string& text, uint32_t now) {
+        // The same transfer trace as in listen mode (tag tech.wire, DEBUG).
+        emit(GatewayEvent::Level::Debug, "transfer", "Controller text", text);
         controller_text(text, now);
     };
     callbacks.poll_ack = [this](uint32_t now) {
@@ -151,6 +153,8 @@ void ControllerService::set_mode(Mode mode, uint32_t now) {
 
     const Mode previous = mode_;
     mode_ = mode;
+    // A run of recovery exchanges seen while listening ends with the mode.
+    recovery_exchanges_ = 0;
 
     if (mode == Mode::Listen) {
         session_.stop();
@@ -188,13 +192,29 @@ bool ControllerService::reconnect_due(uint32_t now, size_t heap) {
 
     const auto state = session_.snapshot();
 
-    if (!state.active || now - state.last_frame > timing::SESSION_TIMEOUT_MS ||
-        (!state.initialized && now - state.started > timing::INITIALIZATION_TIMEOUT_MS)) {
+    if (!state.active) {
+        reconnect_reason_ = session_.stop_reason();
         return true;
     }
 
-    return !state.receiving && state.transfer == InternetSession::TransferState::Idle &&
-           menu_.recovery_due(now, heap);
+    if (now - state.last_frame > timing::SESSION_TIMEOUT_MS) {
+        reconnect_reason_ = "No frame from the controller for " +
+                            std::to_string(timing::SESSION_TIMEOUT_MS / 1000) + " s";
+        return true;
+    }
+
+    if (!state.initialized && now - state.started > timing::INITIALIZATION_TIMEOUT_MS) {
+        reconnect_reason_ = "Controller did not initialize the session";
+        return true;
+    }
+
+    if (!state.receiving && state.transfer == InternetSession::TransferState::Idle &&
+        menu_.recovery_due(now, heap)) {
+        reconnect_reason_ = "Reloading the menu after an overflow";
+        return true;
+    }
+
+    return false;
 }
 
 void ControllerService::receive(const InternetSession::Bytes& bytes, uint32_t now,
