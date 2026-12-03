@@ -10,6 +10,12 @@ bool ready(const Bytes& route) {
     return route == Bytes({2, 1, 0xff, 0xff});
 }
 
+// The i-3+ answers an announcement with this route right after a recovery exchange; the ST-507
+// then announces again. Waiting for the ready route instead stalled the session for 30 s.
+bool refused(const Bytes& route) {
+    return route == Bytes({2, 2, 0xff, 0xff});
+}
+
 bool acknowledged(const Bytes& route, size_t length) {
     return route.size() == 6 && route[0] == 4 && word(&route[1]) == length && route[3] == 3 &&
            route[4] == 0xff && route[5] == 0xff;
@@ -363,6 +369,10 @@ InternetSession::Bytes InternetSession::read_message(const Bytes& route, uint32_
         return announcement(protocol::BINARY_TRANSFER, 4);
     }
 
+    if (read_step_ == ReadStep::AwaitingReady && refused(route)) {
+        return announcement(protocol::BINARY_TRANSFER, 4);
+    }
+
     if (read_step_ == ReadStep::AwaitingReady && ready(route)) {
         read_ready_ = true;
         read_step_ = ReadStep::AwaitingAcknowledgment;
@@ -391,6 +401,10 @@ InternetSession::Bytes InternetSession::read_message(const Bytes& route, uint32_
 InternetSession::Bytes InternetSession::write_message(const Bytes& route, uint32_t now) {
     if (transfer_ == TransferState::Pending) {
         transfer_ = TransferState::AwaitingReady;
+        return announcement(current_.type, current_.payload.size());
+    }
+
+    if (transfer_ == TransferState::AwaitingReady && refused(route)) {
         return announcement(current_.type, current_.payload.size());
     }
 

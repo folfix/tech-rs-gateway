@@ -45,6 +45,28 @@ int main() {
     peer.idle();
     assert(!service.snapshot(peer.now).online);
     assert(service.reconnect_due(peer.now, 100000));
-    std::cout << "PASS: complete initialization, poll gating, reconnect cancellation and stalled "
-                 "receive\n";
+    assert(!service.reconnect_reason().empty());
+
+    // After a recovery exchange the i-3+ may answer an announcement with route 0202 FFFF; the
+    // module announces again, as the ST-507 does, instead of waiting for a ready route.
+    ControllerService refused;
+    ControllerPeer refused_peer(refused);
+    refused_peer.initialize();
+    const Bytes read_announcement{1, 1, 0, 0, 0, 0x50, 0, 4};
+
+    for (int n = 0; n < 60 && refused_peer.last_data() != read_announcement; ++n) {
+        refused_peer.now += 500;
+        refused_peer.idle();
+    }
+
+    assert(refused_peer.last_data() == read_announcement);
+    refused_peer.frame({2, 2, 0xff, 0xff}, {3, 2});
+    assert(refused_peer.last_data() == read_announcement);
+    refused_peer.ready();
+    assert(refused_peer.last_data() == Bytes({3, 1, 3, 0x1e, 0, 1}));
+    refused_peer.ack(4);
+    assert(refused_peer.last_data() == Bytes({3, 1}));
+
+    std::cout << "PASS: complete initialization, poll gating, reconnect cancellation, stalled "
+                 "receive and refused announcements\n";
 }
