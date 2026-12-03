@@ -83,6 +83,11 @@ ControllerService::ControllerService(std::function<size_t()> available_heap)
         const auto message =
             std::string(direction_name(direction)) + " started a " + what + " exchange";
 
+        if (std::string(what) != "recovery") {
+            emit(GatewayEvent::Level::Info, "session", message);
+            return;
+        }
+
         // While the module is silent the controller repeats this every few seconds: report the
         // first one and the end of the run, and only trace the repetitions.
         if (recovery_exchanges_++ == 0) {
