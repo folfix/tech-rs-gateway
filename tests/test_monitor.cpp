@@ -209,6 +209,26 @@ int main() {
     // The capture has recovery runs of its own; each is reported once and closed once.
     assert(resumed >= 1 && started <= resumed + 1);
 
+    // A module that restarts in the middle of a transfer: the controller sends recovery frames,
+    // then the module opens again with a startup transfer. Nothing about it is unknown.
+    ControllerService restarted;
+    Recorder restarted_events;
+    listen(restarted, restarted_events, "L-8");
+    const auto module_frame = [](const Bytes& data) {
+        return encode(protocol::INTERNET_ADDRESS, {{protocol::CONTROLLER_TAG, data}});
+    };
+    // Announce a 40-byte text transfer, send one data chunk, then go silent.
+    restarted.observe(Direction::Module, module_frame({1, 1, 0, 0, 0, 0x49, 0, 40}), 100);
+    restarted.observe(Direction::Module, module_frame({3, 1, '<', 'X', '|'}), 200);
+    restarted.observe(Direction::Controller, recovery, 3000);
+    restarted.observe(Direction::Module, module_frame({1, 1, 0, 0, 0, 1, 0, 4}), 6000);
+    assert(restarted_events.count(GatewayEvent::Level::Unknown) == 0);
+    // Without a restart, a text transfer announced in the middle of another is still reported
+    // (here twice: the startup transfer above never finished either).
+    restarted.observe(Direction::Module, module_frame({1, 1, 0, 0, 0, 0x49, 0, 40}), 7000);
+    restarted.observe(Direction::Module, module_frame({1, 1, 0, 0, 0, 0x49, 0, 40}), 7100);
+    assert(restarted_events.count(GatewayEvent::Level::Unknown) == 2);
+
     std::cout << "PASS: L-8 listen replay, zones, registration, description request, DHCP, "
                  "type check, foreign module detection, eModul record writes and recovery runs\n";
 }

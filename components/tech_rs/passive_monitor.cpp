@@ -58,8 +58,16 @@ void PassiveMonitor::frame(Direction direction, const Frame& frame, uint32_t now
         return;
     }
 
-    if (frame.recovery && callbacks_.session) {
-        callbacks_.session(direction, "recovery", now);
+    if (frame.recovery) {
+        // The controller is looking for a module that stopped answering, so whatever either side
+        // was in the middle of sending is abandoned rather than malformed.
+        for (auto& abandoned : streams_) {
+            abandoned.open = false;
+        }
+
+        if (callbacks_.session) {
+            callbacks_.session(direction, "recovery", now);
+        }
     }
 
     const Bytes* data = nullptr;
@@ -89,7 +97,8 @@ void PassiveMonitor::frame(Direction direction, const Frame& frame, uint32_t now
             return;
         }
 
-        if (stream.open && callbacks_.anomaly) {
+        // A restarting module opens with a startup transfer and drops whatever it was sending.
+        if (stream.open && word(&(*data)[4]) != protocol::STARTUP_TRANSFER && callbacks_.anomaly) {
             callbacks_.anomaly(direction, "Transfer announced before the previous one ended",
                                stream.payload);
         }
