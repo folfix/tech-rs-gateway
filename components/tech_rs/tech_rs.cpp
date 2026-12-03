@@ -201,24 +201,30 @@ void TechRsHub::loop() {
     tech_rs_gateway::Bytes bytes;
 
     if (controller_uart_ && read_chunk(controller_uart_, bytes)) {
+        // Raw bytes as they arrive (tag tech.frame); set it to INFO in YAML to silence them.
+        ESP_LOGD("tech.frame", "RX controller %s",
+                 tech_rs_gateway::hex(bytes, bytes.size()).c_str());
+
         if (service_.mode() == ControllerService::Mode::Listen) {
             service_.observe(Direction::Controller, bytes, now);
         } else {
             service_.receive(
                 bytes, now,
                 [this](const tech_rs_gateway::Bytes& out) {
+                    ESP_LOGD("tech.frame", "TX module %s",
+                             tech_rs_gateway::hex(out, out.size()).c_str());
                     controller_uart_->write_array(out.data(), out.size());
                 },
                 [this](const char* status) {
-                    if (last_status_ != status) {
-                        last_status_ = status;
-                        ESP_LOGD("tech.session", "%s", status);
-                    }
+                    // Session decisions are rare and explain restarts, so every one is logged.
+                    last_status_ = status;
+                    ESP_LOGI("tech.session", "%s", status);
                 });
         }
     }
 
     if (monitor_uart_ && read_chunk(monitor_uart_, bytes)) {
+        ESP_LOGD("tech.frame", "RX monitor %s", tech_rs_gateway::hex(bytes, bytes.size()).c_str());
         service_.observe(Direction::Module, bytes, now);
     }
 
