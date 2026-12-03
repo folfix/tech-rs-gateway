@@ -67,6 +67,31 @@ int main() {
     refused_peer.ack(4);
     assert(refused_peer.last_data() == Bytes({3, 1}));
 
+    // An announcement the controller ignores is repeated after a few seconds instead of ending
+    // the session after the full transfer timeout.
+    for (int n = 0; n < 60 && refused_peer.last_data() != read_announcement; ++n) {
+        refused_peer.now += 500;
+        refused_peer.idle();
+    }
+
+    assert(refused_peer.last_data() == read_announcement);
+    refused_peer.idle();
+    assert(refused_peer.last_data() == Bytes({3, 2}));
+    bool repeated = false;
+
+    for (int n = 0; n < 8 && !repeated; ++n) {
+        refused_peer.now += 1000;
+        refused_peer.idle();
+        repeated = refused_peer.last_data() == read_announcement;
+    }
+
+    assert(repeated);
+    assert(refused.snapshot(refused_peer.now).online);
+    refused_peer.ready();
+    assert(refused_peer.last_data() == Bytes({3, 1, 3, 0x1e, 0, 1}));
+    refused_peer.ack(4);
+    assert(refused_peer.last_data() == Bytes({3, 1}));
+
     std::cout << "PASS: complete initialization, poll gating, reconnect cancellation, stalled "
-                 "receive and refused announcements\n";
+                 "receive, refused and unanswered announcements\n";
 }

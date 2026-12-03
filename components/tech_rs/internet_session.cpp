@@ -363,13 +363,14 @@ InternetSession::Bytes InternetSession::initialization_message() {
 
 InternetSession::Bytes InternetSession::read_message(const Bytes& route, uint32_t now) {
     if (read_step_ == ReadStep::Idle && now - last_read_ >= poll_interval_) {
-        last_read_ = now;
+        last_read_ = announced_at_ = now;
         read_ready_ = false;
         read_step_ = ReadStep::AwaitingReady;
         return announcement(protocol::BINARY_TRANSFER, 4);
     }
 
     if (read_step_ == ReadStep::AwaitingReady && refused(route)) {
+        announced_at_ = now;
         return announcement(protocol::BINARY_TRANSFER, 4);
     }
 
@@ -390,7 +391,21 @@ InternetSession::Bytes InternetSession::read_message(const Bytes& route, uint32_
         return {3, 1};
     }
 
-    // An unanswered read must not leave future requests waiting forever.
+    // A lost announcement or ready route is announced again instead of waited out, and a poll
+    // whose acknowledgment was lost is dropped; the next one follows at the usual interval.
+    if (read_step_ == ReadStep::AwaitingReady && now - announced_at_ > timing::ANNOUNCE_RETRY_MS) {
+        announced_at_ = now;
+        return announcement(protocol::BINARY_TRANSFER, 4);
+    }
+
+    if (read_step_ == ReadStep::AwaitingAcknowledgment &&
+        now - announced_at_ > timing::ANNOUNCE_RETRY_MS) {
+        read_step_ = ReadStep::Idle;
+        read_ready_ = false;
+        return {3, 2};
+    }
+
+    // Only a controller that keeps refusing for this long ends the session.
     if (read_step_ != ReadStep::Idle && now - last_read_ > timing::TRANSFER_TIMEOUT_MS) {
         stop("Unanswered read request");
     }
@@ -401,10 +416,15 @@ InternetSession::Bytes InternetSession::read_message(const Bytes& route, uint32_
 InternetSession::Bytes InternetSession::write_message(const Bytes& route, uint32_t now) {
     if (transfer_ == TransferState::Pending) {
         transfer_ = TransferState::AwaitingReady;
+        announced_at_ = now;
         return announcement(current_.type, current_.payload.size());
     }
 
-    if (transfer_ == TransferState::AwaitingReady && refused(route)) {
+    // Refused or unanswered announcements are repeated; the data has not been sent yet, so
+    // repeating cannot write twice.
+    if (transfer_ == TransferState::AwaitingReady &&
+        (refused(route) || now - announced_at_ > timing::ANNOUNCE_RETRY_MS)) {
+        announced_at_ = now;
         return announcement(current_.type, current_.payload.size());
     }
 

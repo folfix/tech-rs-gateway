@@ -175,6 +175,7 @@ class InternetSession {
     ReadStep read_step_ = ReadStep::Idle;
     TransferState transfer_ = TransferState::Idle;
     bool read_ready_ = false;
+    uint32_t announced_at_ = 0; ///< When the current read or write was last announced.
     size_t text_count_ = 0;
     Outgoing current_;
     std::deque<Outgoing> pending_;

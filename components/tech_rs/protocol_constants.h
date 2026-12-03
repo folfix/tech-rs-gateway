@@ -115,6 +115,8 @@ constexpr uint32_t POLL_FRESH_MS = 30000;
 constexpr uint32_t RECORD_FRESH_MS = 60000;
 constexpr uint32_t WRITE_METADATA_FRESH_MS = 600000;
 constexpr uint32_t TRANSFER_TIMEOUT_MS = 30000;
+/// An announcement without a ready route is sent again after this, as the ST-507 does.
+constexpr uint32_t ANNOUNCE_RETRY_MS = 5000;
 constexpr uint32_t READBACK_TIMEOUT_MS = 120000;
 constexpr uint32_t SERVICE_INTERVAL_MS = 250;
 constexpr uint32_t RECONNECT_INTERVAL_MS = 5000;
