@@ -212,7 +212,7 @@ IDs follow the controller configuration; another i-3+ can hide or add items.
 Commands use `<X|0.0.1|id,value>` with the raw value: tenths for type 2, seconds
 for type 3, minutes for type 4 and a bit mask for type 15. Confirmed by
 readback in the captures: types 1, 4 and 10; with eModul through the gateway in listen mode
-(2026-12-03): types 10, 15 and 30.
+(2026-12-03): types 10, 11, 12, 15 and 30.
 
 - Type 15 (checkbox list): `<X|0.0.1|30407,2>` cleared the first of two options of a
   volt-free contact's activity (3 → 2); the first option is bit 0. The controller echoed the
@@ -220,6 +220,12 @@ readback in the captures: types 1, 4 and 10; with eModul through the gateway in 
 - Type 30 (curve): eModul sends every point's value in point order, `<X|0.0.1|2310,35,32,30,26>`;
   the readback record keeps `min, max` and the `value, default, position` triples. The gateway
   names these writes but cannot send them yet.
+- Type 11 (choice): `<X|0.0.1|2373,1>` writes the option value; the record lists
+  `value, default` and then `txtId, value` pairs (`2373,30100,11,1,820,0,0,1,0,1619,1,455,0`).
+- Type 12 (day schedule): eModul sends all 24 hourly values, each offset by 20 so that 20
+  means no change, `<X|0.0.1|2351,22,20,…,20>` (+2 °C from 00:00 on Monday). The record
+  keeps `dayId, previous day, next day, value item, min, max` and the values with trailing
+  defaults left out: `2351,30068,12,1,0,0,73,1,2350,2352,2320,-20,20,22`. `dayId` 0 is Sunday.
 - One command may carry several items: the Home Assistant tech integration sent
   `<X|0.0.1|2320,32|2420,30|2401,0>`.
 
