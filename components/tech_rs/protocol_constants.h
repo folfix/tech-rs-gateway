@@ -143,7 +143,7 @@ constexpr size_t OPTION_VALUE = 10;
 } // namespace menu_field
 
 namespace limits {
-constexpr size_t MAX_MENU_ITEMS = 512;
+constexpr size_t MAX_MENU_ITEMS = 1024; // The i-3+ alone sends about 580 records.
 constexpr size_t MAX_RECORD_BYTES = 2048;
 constexpr size_t MIN_MENU_HEAP_BYTES = 48000;
 constexpr size_t RECOVERY_HEAP_BYTES = 80000;
