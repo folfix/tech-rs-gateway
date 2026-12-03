@@ -16,8 +16,9 @@
 namespace esphome::tech_rs {
 /// Which field of a record an entity shows and the scale applied to it.
 struct FieldSpec {
-    int index = 7;           ///< Zero-based CSV field; -1 means the whole raw record.
-    float multiplier = 1.0f; ///< Applied to the integer value, for example 0.1 for tenths.
+    int index = 7;             ///< Zero-based CSV field; -1 means the whole raw record.
+    float multiplier = 1.0f;   ///< Applied to the integer value, for example 0.1 for tenths.
+    bool needs_working = true; ///< Hidden while an overview tile reports that it is not working.
 };
 
 /**
@@ -25,7 +26,8 @@ struct FieldSpec {
  * @param item Record snapshot.
  * @param spec Field and scale.
  * @return Scaled value, or NaN when the field is absent, not an integer, or marks a missing
- * sensor (-2000, -2030), or when an overview tile reports that it is not working.
+ * sensor (-2000, -2030), or when the field needs a working overview tile and the tile reports
+ * that it is not working.
  */
 float read_field(const tech_rs_gateway::ItemSnapshot& item, const FieldSpec& spec);
 
@@ -44,9 +46,10 @@ class RecordBinding : public Binding {
      * @brief Sets the shown field and its scale.
      * @param index Zero-based field; -1 for the raw record (text sensors only).
      * @param multiplier Scale applied to the integer value.
+     * @param needs_working Hide the value while an overview tile reports that it is not working.
      */
-    void set_field(int index, float multiplier) {
-        spec_ = {index, multiplier};
+    void set_field(int index, float multiplier, bool needs_working = true) {
+        spec_ = {index, multiplier, needs_working};
     }
 
   protected:

@@ -42,8 +42,9 @@ float read_field(const ItemSnapshot& item, const FieldSpec& spec) {
         return NAN;
     }
 
-    // Overview tiles flag a broken or absent sensor in their working-status field.
-    if (item.record.menu == "SU" && spec.index != OVERVIEW_WORKING_FIELD &&
+    // Overview tiles flag a broken or absent sensor, or a circuit that is off, in their
+    // working-status field; only sensor readings are hidden then.
+    if (spec.needs_working && item.record.menu == "SU" && spec.index != OVERVIEW_WORKING_FIELD &&
         integer_field(item, OVERVIEW_WORKING_FIELD) == 0) {
         return NAN;
     }

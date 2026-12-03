@@ -103,19 +103,21 @@ LABELS = {
         "presets": ["Stała", "Czasowa", "Harmonogram"],
     },
 }
-# Named record fields: zero-based CSV position and default scale.
+# Named record fields: zero-based CSV position, default scale, and whether the reading is hidden
+# while an overview tile reports that it is not working. As in the tech integration, only sensor
+# readings are hidden; a valve's opening and pump state stay valid while the circuit is off.
 FIELDS = {
-    "value": (7, 1.0),
-    "temperature": (6, 0.1),
-    "status": (4, 1.0),
-    "currentTemp": (6, 0.1),
-    "returnTemp": (7, 0.1),
-    "setTempCorrection": (8, 1.0),
-    "openingPercentage": (9, 1.0),
-    "valvePump": (10, 1.0),
-    "setTemp": (13, 1.0),
-    "battery": (7, 1.0),
-    "signal": (8, 1.0),
+    "value": (7, 1.0, True),
+    "temperature": (6, 0.1, True),
+    "status": (4, 1.0, False),
+    "currentTemp": (6, 0.1, True),
+    "returnTemp": (7, 0.1, True),
+    "setTempCorrection": (8, 1.0, False),
+    "openingPercentage": (9, 1.0, False),
+    "valvePump": (10, 1.0, False),
+    "setTemp": (13, 1.0, False),
+    "battery": (7, 1.0, False),
+    "signal": (8, 1.0, False),
 }
 ITEM_PATTERN = re.compile(r"^(MU|MI|MS|SU|LISTWY):\d+$")
 MENU_ITEM_PATTERN = re.compile(r"^(MU|MI|MS):\d+$")
@@ -178,11 +180,14 @@ def resolve_field(config, default):
         config: Validated entity configuration.
         default: Field name used when YAML gives none.
     Returns:
-        Tuple of the zero-based index and the multiplier.
+        Tuple of the zero-based index, the multiplier, and whether a tile that is not working
+        hides the reading (always for a numeric index).
     """
     field = config.get(CONF_FIELD, default)
-    index, multiplier = FIELDS[field] if isinstance(field, str) else (field, 1.0)
-    return index, config.get(CONF_MULTIPLIER, multiplier)
+    index, multiplier, needs_working = (
+        FIELDS[field] if isinstance(field, str) else (field, 1.0, True)
+    )
+    return index, config.get(CONF_MULTIPLIER, multiplier), needs_working
 
 
 RECORD_SCHEMA = cv.Schema(
@@ -206,9 +211,9 @@ async def bind_record(config, var, default_field):
         The hub variable.
     """
     hub = await cg.get_variable(config[CONF_TECH_RS_ID])
-    index, multiplier = resolve_field(config, default_field)
+    index, multiplier, needs_working = resolve_field(config, default_field)
     cg.add(var.set_key(config[CONF_ITEM]))
-    cg.add(var.set_field(index, multiplier))
+    cg.add(var.set_field(index, multiplier, needs_working))
     cg.add(hub.add_binding(var))
     return hub
 

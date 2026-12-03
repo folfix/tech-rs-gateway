@@ -58,7 +58,7 @@ unknown events.
 
 | Platform | Keys | Notes |
 |---|---|---|
-| `sensor` | `item`, `field`, `multiplier` | `field` is an index or a name: `temperature`, `currentTemp`, `returnTemp`, `openingPercentage`, `valvePump`, `setTemp`, `status`, `value`. Overview tiles (`SU`) default to `temperature`, menus to `value`. A tile that reports itself not working publishes no value. |
+| `sensor` | `item`, `field`, `multiplier` | `field` is an index or a name: `temperature`, `currentTemp`, `returnTemp`, `openingPercentage`, `valvePump`, `setTemp`, `status`, `value`. Overview tiles (`SU`) default to `temperature`, menus to `value`. A tile that reports itself not working publishes no temperature (`temperature`, `currentTemp`, `returnTemp`, `value`, numeric indexes); a valve's opening, pump and set values stay, as in the tech integration. |
 | `binary_sensor` | `item`, `field` | On when the field is non-zero; tiles default to `status`. |
 | `text_sensor` | `item`, `field` | Without `field` it shows the raw record (diagnostics). |
 | `number` | `item`, `min_value`, `max_value`, `step`, `multiplier` | Menu types 1–3. |
