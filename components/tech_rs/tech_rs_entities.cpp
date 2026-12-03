@@ -388,6 +388,15 @@ void RecordClimate::refresh(TechRsHub* hub, uint32_t now, bool online) {
     }
 
     const auto on_off = switch_key_.empty() ? std::nullopt : service.item(switch_key_, now);
+    const int switched =
+        on_off ? integer_field(*on_off, tech_rs_gateway::menu_field::VALUE) : MISSING;
+
+    // Until the switch record arrives the mode is unknown. Publishing earlier would report the
+    // climate default, off, and an automation would act on it.
+    if (!switch_key_.empty() && switched == MISSING) {
+        return;
+    }
+
     const auto current = current_key_.empty() ? std::nullopt : service.item(current_key_, now);
     const auto heating = action_key_.empty() ? std::nullopt : service.item(action_key_, now);
     std::string raw = target->record.raw;
@@ -409,15 +418,8 @@ void RecordClimate::refresh(TechRsHub* hub, uint32_t now, bool online) {
     const int value = integer_field(*target, tech_rs_gateway::menu_field::VALUE);
     target_temperature = value == MISSING ? NAN : value * target_multiplier_;
 
-    if (on_off) {
-        const int state = integer_field(*on_off, tech_rs_gateway::menu_field::VALUE);
-
-        if (state != MISSING) {
-            this->mode = state != 0 ? climate::CLIMATE_MODE_HEAT : climate::CLIMATE_MODE_OFF;
-        }
-    } else {
-        this->mode = climate::CLIMATE_MODE_HEAT;
-    }
+    this->mode = switch_key_.empty() || switched != 0 ? climate::CLIMATE_MODE_HEAT
+                                                      : climate::CLIMATE_MODE_OFF;
 
     current_temperature = current ? read_field(*current, current_) : NAN;
 
