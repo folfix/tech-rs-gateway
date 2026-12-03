@@ -2,6 +2,6 @@ esphome==2026.6.3
 playwright==1.56.0
 clang-format==20.1.8
 ruff==0.14.3
-tree-sitter==0.26.1
+tree-sitter==0.27.0
 tree-sitter-cpp==0.23.4
 tree-sitter-javascript==0.25.0
