@@ -119,7 +119,9 @@ constexpr uint32_t TRANSFER_TIMEOUT_MS = 30000;
 constexpr uint32_t ANNOUNCE_RETRY_MS = 5000;
 constexpr uint32_t READBACK_TIMEOUT_MS = 120000;
 /// A write waiting for the current one is dropped if it could not start within this time.
-constexpr uint32_t DEFERRED_WRITE_MAX_AGE_MS = 60000;
+/// Longer than the readback timeout: an i-3+ confirms a menu change only after a description
+/// in progress ends, minutes later, and the waiting writes must outlast that.
+constexpr uint32_t DEFERRED_WRITE_MAX_AGE_MS = READBACK_TIMEOUT_MS + 30000;
 constexpr uint32_t SERVICE_INTERVAL_MS = 250;
 constexpr uint32_t RECONNECT_INTERVAL_MS = 5000;
 constexpr uint32_t RECOVERY_INTERVAL_MS = 60000;

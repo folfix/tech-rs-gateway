@@ -244,6 +244,9 @@ readback in the captures: types 1, 4 and 10; with eModul through the gateway in 
   (10350, 10351, minutes) can be changed from Home Assistant.
 - One write was read back differently: item 10351 (type 4, range 0–240) written
   as 14 came back as 16. A later write of 20 came back as 20. The cause is unknown.
+- Menu (MI) changes are confirmed only after a full description in progress ends: in
+  recording 6 the readbacks of 8850 and 10351 came 162–243 s after the writes, while MU
+  changes came back within 4–9 s.
 - A change made on the controller panel arrives as an ordinary MU record without
   a preceding `<X>`. Comparing records with the commands seen on the line tells
   panel changes from remote ones.

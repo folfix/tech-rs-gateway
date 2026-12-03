@@ -51,7 +51,9 @@ changes, mode changes, controller type mismatches and anything it cannot decode.
   or select changed while another write is in progress waits, and a newer value for the
   same item replaces the waiting one, so quick changes in Home Assistant end on the last
   value (`Write … waits for the write in progress`). A waiting value the controller already
-  has is skipped, and one that could not start within 60 s is dropped with a warning.
+  has is skipped, and one that could not start within 150 s is dropped with a warning. An
+  i-3+ confirms a menu (MI) change only after a description in progress ends, which can
+  take minutes; the readback timeout is 120 s.
 - **"Dump action log" button**: writes the retained actions to the ESP log.
 - **ESP log tags:** `tech.session`, `tech.meta` (registration, DHCP, metadata), `tech.write`
   and `tech.unknown`. `tech.frame` at DEBUG logs the raw bytes received from the controller
