@@ -222,5 +222,75 @@ class ZoneClimate : public climate::Climate, public Binding {
     std::string last_raw_;
     bool last_online_ = false;
 };
+
+/**
+ * @brief Writable menu setpoint shown as a thermostat, for example a mixing-valve circuit.
+ * The target is a menu number; an optional on/off menu item gives the off mode, and optional
+ * record fields give the current temperature and whether it heats (a field above zero).
+ */
+class RecordClimate : public climate::Climate, public Binding {
+  public:
+    /**
+     * @brief Connects the entity to its hub for writes.
+     * @param hub Owning hub.
+     */
+    void set_hub(TechRsHub* hub) {
+        hub_ = hub;
+    }
+
+    /**
+     * @brief Sets the menu number that holds the target.
+     * @param key Menu key, for example `MU:2320`.
+     * @param multiplier Scale from the protocol integer to degrees.
+     */
+    void set_target(const char* key, float multiplier) {
+        target_key_ = key;
+        target_multiplier_ = multiplier;
+    }
+
+    /**
+     * @brief Sets the on/off menu item behind the heat and off modes.
+     * @param key Menu key, for example `MU:2301`.
+     */
+    void set_switch(const char* key) {
+        switch_key_ = key;
+    }
+
+    /**
+     * @brief Sets the record field shown as the current temperature.
+     * @param key Record key, for example `SU:4063`.
+     * @param index Zero-based field.
+     * @param multiplier Scale applied to the integer value.
+     * @param needs_working Hide the value while an overview tile reports that it is not working.
+     */
+    void set_current(const char* key, int index, float multiplier, bool needs_working) {
+        current_key_ = key;
+        current_ = {index, multiplier, needs_working};
+    }
+
+    /**
+     * @brief Sets the record field that shows heating while it is above zero.
+     * @param key Record key, for example `SU:4063`.
+     * @param index Zero-based field, for example the valve opening.
+     * @param multiplier Scale applied to the integer value.
+     * @param needs_working Ignore the value while an overview tile reports that it is not working.
+     */
+    void set_action(const char* key, int index, float multiplier, bool needs_working) {
+        action_key_ = key;
+        action_ = {index, multiplier, needs_working};
+    }
+
+    void refresh(TechRsHub* hub, uint32_t now, bool online) override;
+
+  protected:
+    climate::ClimateTraits traits() override;
+    void control(const climate::ClimateCall& call) override;
+    TechRsHub* hub_ = nullptr;
+    std::string target_key_, switch_key_, current_key_, action_key_;
+    float target_multiplier_ = 1.0f;
+    FieldSpec current_, action_;
+    std::string last_raw_;
+    bool last_online_ = false;
+};
 } // namespace esphome::tech_rs
 #endif

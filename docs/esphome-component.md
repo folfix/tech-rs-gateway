@@ -77,8 +77,13 @@ unknown events.
 | `binary_sensor` | `item`, `field` | On when the field is non-zero; tiles default to `status`. |
 | `text_sensor` | `item`, `field` | Without `field` it shows the raw record (diagnostics). |
 | `number` | `item`, `min_value`, `max_value`, `step`, `multiplier` | Menu types 1–4; type 4 is minutes, written as raw minutes. |
+| `climate` | `target_item`, `target_multiplier`, `switch_item`, `current_item`, `current_field`, `action_item`, `action_field`, `visual` | A menu setpoint as a thermostat, for example a mixing-valve circuit: the target is a menu number (`target_multiplier` scales it, default 1); with `switch_item` the heat and off modes switch an on/off item; `current_item` (default field `currentTemp`) gives the current temperature; `action_item` shows heating while its field (default `openingPercentage`) is above zero. There is no cooling or mode choice beyond heat and off. `visual` sets the range and step shown in Home Assistant (default 10–50 °C in steps of 1). |
 | `switch` | `item` | Menu type 10. |
 | `select` | `item`, `options` (`value: label`) | Menu types 11 and 111. |
+
+Numbers take ESPHome's own `mode` (`box`, `slider` or `auto`), `device_class` and `step`; a
+slider keeps the value within `min_value` and `max_value`, and Home Assistant refuses values
+outside them in any mode. Time settings in minutes suit `device_class: duration`.
 
 `item` is the record key as `GROUP:ID`; the IDs are the same as in the eModul app and in the
 unique IDs of the Home Assistant `tech` integration, see the controller notes.

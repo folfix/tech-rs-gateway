@@ -42,6 +42,30 @@ number:
     min_value: 10
     max_value: 50
     unit_of_measurement: °C
+  - platform: tech_rs
+    name: Circulation pump pause
+    item: MI:10351                 # menu type 4, minutes
+    min_value: 0
+    max_value: 240
+    unit_of_measurement: min
+    device_class: duration
+    mode: slider
+
+# The same circuit as a thermostat: heat and off switch the circuit, the supply temperature
+# is the current temperature, and an open valve shows as heating.
+climate:
+  - platform: tech_rs
+    name: Circuit 1
+    target_item: MU:2320
+    switch_item: MU:2301
+    current_item: SU:4063
+    action_item: SU:4063
+    visual:
+      min_temperature: 20
+      max_temperature: 45
+      temperature_step:
+        target_temperature: 1
+        current_temperature: 0.1
 
 switch:
   - platform: tech_rs

@@ -12,7 +12,7 @@ import esphome.codegen as cg
 # these names on the package once ESPHome imports them.
 from esphome.components import (
     button,
-    climate,
+    climate as esp_climate,
     select as esp_select,
     sensor as esp_sensor,
     text_sensor as esp_text_sensor,
@@ -48,7 +48,7 @@ TechRsHub = tech_rs_ns.class_("TechRsHub", cg.Component)
 ModeSelect = tech_rs_ns.class_("ModeSelect", esp_select.Select)
 DescriptionButton = tech_rs_ns.class_("DescriptionButton", button.Button)
 DumpButton = tech_rs_ns.class_("DumpButton", button.Button)
-ZoneClimate = tech_rs_ns.class_("ZoneClimate", climate.Climate)
+ZoneClimate = tech_rs_ns.class_("ZoneClimate", esp_climate.Climate)
 
 CONF_TECH_RS_ID = "tech_rs_id"
 CONF_ITEM = "item"
@@ -244,7 +244,7 @@ ZONE_SENSORS = {
     CONF_MINUTES: MINUTES_SCHEMA,
 }
 
-ZONE_SCHEMA = climate.climate_schema(ZoneClimate).extend(
+ZONE_SCHEMA = esp_climate.climate_schema(ZoneClimate).extend(
     {
         cv.Required(CONF_ZONE): cv.int_range(min=1, max=8),
         cv.Optional(CONF_TIME_LIMIT, default="120min"): cv.All(
@@ -402,7 +402,7 @@ async def to_code(config):
             cg.add(setter(await factory(diagnostics[key])))
 
     for zone in config[CONF_ZONES]:
-        climate_var = await climate.new_climate(zone)
+        climate_var = await esp_climate.new_climate(zone)
         cg.add(climate_var.set_hub(var))
         cg.add(climate_var.set_zone(zone[CONF_ZONE]))
         cg.add(climate_var.set_time_limit(zone[CONF_TIME_LIMIT].total_minutes))

@@ -318,5 +318,117 @@ void ZoneClimate::refresh(TechRsHub* hub, uint32_t now, bool online) {
             minutes == MISSING || minutes == zone_type::NO_TIME_LIMIT ? NAN : float(minutes));
     }
 }
+
+climate::ClimateTraits RecordClimate::traits() {
+    climate::ClimateTraits traits;
+    uint32_t flags = 0;
+
+    if (!current_key_.empty()) {
+        flags |= climate::CLIMATE_SUPPORTS_CURRENT_TEMPERATURE;
+    }
+
+    if (!action_key_.empty()) {
+        flags |= climate::CLIMATE_SUPPORTS_ACTION;
+    }
+
+    traits.add_feature_flags(flags);
+    traits.add_supported_mode(climate::CLIMATE_MODE_HEAT);
+
+    if (!switch_key_.empty()) {
+        traits.add_supported_mode(climate::CLIMATE_MODE_OFF);
+    }
+
+    // The i-3+ mixing-valve range; `visual` in YAML overrides it.
+    traits.set_visual_min_temperature(10.0f);
+    traits.set_visual_max_temperature(50.0f);
+    traits.set_visual_target_temperature_step(1.0f);
+    traits.set_visual_current_temperature_step(0.1f);
+    return traits;
+}
+
+void RecordClimate::control(const climate::ClimateCall& call) {
+    if (hub_ && !switch_key_.empty() && call.get_mode().has_value()) {
+        const bool on = *call.get_mode() != climate::CLIMATE_MODE_OFF;
+
+        if (on != (this->mode != climate::CLIMATE_MODE_OFF)) {
+            hub_->write(switch_key_, on ? 1 : 0);
+        }
+    }
+
+    if (hub_ && call.get_target_temperature().has_value()) {
+        const float target = *call.get_target_temperature();
+
+        if (!std::isnan(target)) {
+            hub_->write(target_key_, int(lroundf(target / target_multiplier_)));
+        }
+    }
+
+    // The controller's readback updates the state; until then show what it reported.
+    publish_state();
+}
+
+void RecordClimate::refresh(TechRsHub* hub, uint32_t now, bool online) {
+    if (!online) {
+        if (last_online_) {
+            last_online_ = false;
+            last_raw_.clear();
+            current_temperature = NAN;
+            target_temperature = NAN;
+            publish_state();
+        }
+
+        return;
+    }
+
+    auto& service = hub->service();
+    const auto target = service.item(target_key_, now);
+
+    if (!target) {
+        return;
+    }
+
+    const auto on_off = switch_key_.empty() ? std::nullopt : service.item(switch_key_, now);
+    const auto current = current_key_.empty() ? std::nullopt : service.item(current_key_, now);
+    const auto heating = action_key_.empty() ? std::nullopt : service.item(action_key_, now);
+    std::string raw = target->record.raw;
+
+    for (const auto* part : {&on_off, &current, &heating}) {
+        raw += "|";
+
+        if (*part) {
+            raw += (*part)->record.raw;
+        }
+    }
+
+    if (last_online_ && raw == last_raw_) {
+        return;
+    }
+
+    last_raw_ = raw;
+    last_online_ = true;
+    const int value = integer_field(*target, tech_rs_gateway::menu_field::VALUE);
+    target_temperature = value == MISSING ? NAN : value * target_multiplier_;
+
+    if (on_off) {
+        const int state = integer_field(*on_off, tech_rs_gateway::menu_field::VALUE);
+
+        if (state != MISSING) {
+            this->mode = state != 0 ? climate::CLIMATE_MODE_HEAT : climate::CLIMATE_MODE_OFF;
+        }
+    } else {
+        this->mode = climate::CLIMATE_MODE_HEAT;
+    }
+
+    current_temperature = current ? read_field(*current, current_) : NAN;
+
+    if (!action_key_.empty()) {
+        const float opening = heating ? read_field(*heating, action_) : NAN;
+        action = this->mode == climate::CLIMATE_MODE_OFF ? climate::CLIMATE_ACTION_OFF
+                 : !std::isnan(opening) && opening > 0   ? climate::CLIMATE_ACTION_HEATING
+                                                         : climate::CLIMATE_ACTION_IDLE;
+    }
+
+    publish_state();
+}
 } // namespace esphome::tech_rs
 #endif
