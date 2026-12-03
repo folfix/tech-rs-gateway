@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install tree-sitter==0.26.0 tree-sitter-cpp==0.23.4 tree-sitter-javascript==0.25.0
+      - run: pip install tree-sitter==0.27.0 tree-sitter-cpp==0.23.4 tree-sitter-javascript==0.25.0
       - run: python tools/check_docs.py
       - run: python -m unittest discover -s tests -p 'test_docs.py' -v
   host:
