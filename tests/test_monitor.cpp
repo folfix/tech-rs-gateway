@@ -173,6 +173,42 @@ int main() {
            "127,99,101,7,221,215,0,0,100,100,0,1,0");
     assert(fifth_events.count(GatewayEvent::Level::Unknown) == 0);
 
+    // A silent module makes the controller repeat a recovery frame every few seconds; the gateway
+    // reports the run once and its end when transfers resume.
+    ControllerService quiet;
+    Recorder quiet_events;
+    listen(quiet, quiet_events, "L-8");
+    Bytes recovery{2, 0x26, 0xff, 0xf4, 4, 0, 0, 6, 0x17, 0x88, 0, 2, 3, 2, 0, 0};
+    const auto recovery_crc = crc16(recovery.data(), recovery.size());
+    append_word(recovery, 0x0218);
+    append_word(recovery, recovery_crc);
+
+    for (uint32_t n = 0; n < 5; ++n) {
+        quiet.observe(Direction::Controller, recovery, 1000 + n * 3000);
+    }
+
+    size_t reported = 0;
+
+    for (const auto& event : quiet_events.events) {
+        reported += event.level == GatewayEvent::Level::Info &&
+                    event.message.find("recovery exchange") != std::string::npos;
+    }
+
+    assert(reported == 1);
+    replay(quiet, "recording-1.frames");
+    assert(quiet_events.has("session", "Session resumed after "));
+    size_t started = 0, resumed = 0;
+
+    for (const auto& event : quiet_events.events) {
+        if (event.level == GatewayEvent::Level::Info) {
+            started += event.message.find("recovery exchange") != std::string::npos;
+            resumed += event.message.rfind("Session resumed after ", 0) == 0;
+        }
+    }
+
+    // The capture has recovery runs of its own; each is reported once and closed once.
+    assert(resumed >= 1 && started <= resumed + 1);
+
     std::cout << "PASS: L-8 listen replay, zones, registration, description request, DHCP, "
-                 "type check, foreign module detection and eModul record writes\n";
+                 "type check, foreign module detection, eModul record writes and recovery runs\n";
 }

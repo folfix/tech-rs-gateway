@@ -57,6 +57,7 @@ ControllerService::ControllerService(std::function<size_t()> available_heap)
         // Full transfer trace for decoding new behaviour from logs (tag tech.wire, DEBUG).
         emit(GatewayEvent::Level::Debug, "transfer",
              std::string(direction_name(direction)) + " text", text);
+        end_recovery(now);
 
         if (direction == Direction::Controller) {
             controller_text(text, now);
@@ -65,7 +66,7 @@ ControllerService::ControllerService(std::function<size_t()> available_heap)
         }
     };
     observed.binary = [this](Direction direction, const std::vector<BinaryRecord>& records,
-                             const Bytes& raw, uint32_t) {
+                             const Bytes& raw, uint32_t now) {
         // Polls and the periodic identity record would drown the trace.
         const bool routine = records.size() == 1 && (records[0].tag == binary_tag::POLL ||
                                                      records[0].tag == binary_tag::MAC_SUFFIX);
@@ -76,16 +77,37 @@ ControllerService::ControllerService(std::function<size_t()> available_heap)
         }
 
         binary(direction, records, raw);
+        end_recovery(now);
     };
-    observed.session = [this](Direction direction, const char* what, uint32_t) {
-        emit(GatewayEvent::Level::Info, "session",
-             std::string(direction_name(direction)) + " started a " + what + " exchange");
+    observed.session = [this](Direction direction, const char* what, uint32_t now) {
+        const auto message =
+            std::string(direction_name(direction)) + " started a " + what + " exchange";
+
+        // While the module is silent the controller repeats this every few seconds: report the
+        // first one and the end of the run, and only trace the repetitions.
+        if (recovery_exchanges_++ == 0) {
+            recovery_started_ = now;
+            emit(GatewayEvent::Level::Info, "session", message);
+        } else {
+            emit(GatewayEvent::Level::Debug, "session", message);
+        }
     };
     observed.anomaly = [this](Direction direction, const std::string& message, const Bytes& raw) {
         emit(GatewayEvent::Level::Unknown, "unknown_frame",
              std::string(direction_name(direction)) + ": " + message, hex(raw));
     };
     monitor_.set_callbacks(std::move(observed));
+}
+
+void ControllerService::end_recovery(uint32_t now) {
+    if (recovery_exchanges_ == 0) {
+        return;
+    }
+
+    emit(GatewayEvent::Level::Info, "session",
+         "Session resumed after " + std::to_string(recovery_exchanges_) +
+             " recovery exchanges in " + std::to_string((now - recovery_started_) / 1000) + " s");
+    recovery_exchanges_ = 0;
 }
 
 ControllerService& ControllerService::instance() {

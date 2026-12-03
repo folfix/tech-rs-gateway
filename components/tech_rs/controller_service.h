@@ -270,6 +270,7 @@ class ControllerService {
     Mode mode_ = Mode::ModuleReadWrite;
     std::string expected_controller_, controller_name_;
     bool mismatch_ = false, description_requested_ = false;
+    uint32_t recovery_exchanges_ = 0, recovery_started_ = 0;
     tech_rs_gateway::ResultCode last_result_ = tech_rs_gateway::ResultCode::None;
 
     /// A record write in flight: text to send and the mode record values expected back.
@@ -292,6 +293,8 @@ class ControllerService {
               const std::string& message, const std::string& detail = std::string());
     void controller_text(const std::string& text, uint32_t now);
     void module_text(const std::string& text);
+    /// Reports the end of a run of recovery exchanges once a transfer arrives again.
+    void end_recovery(uint32_t now);
     void binary(tech_rs_gateway::PassiveMonitor::Direction direction,
                 const std::vector<tech_rs_gateway::BinaryRecord>& records,
                 const InternetSession::Bytes& raw);
