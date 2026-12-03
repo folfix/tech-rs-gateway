@@ -329,7 +329,9 @@ void TechRsHub::send_event(const Action& action) {
     const std::string age = std::to_string((millis() - action.at) / 1000);
     const std::string controller = service_.controller_name();
     api::HomeassistantActionRequest request;
-    request.service = StringRef(service);
+    // ESPHome 2026.11 turned these fields into ProgmemStringRef with an explicit constructor;
+    // building through the field type keeps older releases, where they are StringRef, working.
+    request.service = decltype(request.service)(StringRef(service));
     request.is_event = true;
     request.data.init(6);
     const std::pair<const char*, const std::string*> fields[] = {
@@ -339,8 +341,8 @@ void TechRsHub::send_event(const Action& action) {
 
     for (const auto& [key, value] : fields) {
         auto& entry = request.data.emplace_back();
-        entry.key = StringRef(key);
-        entry.value = StringRef(*value);
+        entry.key = decltype(entry.key)(StringRef(key));
+        entry.value = decltype(entry.value)(StringRef(*value));
     }
 
     api::global_api_server->send_homeassistant_action(request);

@@ -131,7 +131,7 @@ bool DynamicMenu::integer(const std::string& s, int& v) {
         }
     }
 
-    int parsed;
+    int parsed = 0;
     const auto conversion = std::from_chars(s.data(), s.data() + s.size(), parsed);
 
     if (conversion.ec != std::errc{} || conversion.ptr != s.data() + s.size()) {
