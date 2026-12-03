@@ -211,7 +211,17 @@ IDs follow the controller configuration; another i-3+ can hide or add items.
 
 Commands use `<X|0.0.1|id,value>` with the raw value: tenths for type 2, seconds
 for type 3, minutes for type 4 and a bit mask for type 15. Confirmed by
-readback in the captures: types 1, 4 and 10.
+readback in the captures: types 1, 4 and 10; with eModul through the gateway in listen mode
+(2026-12-03): types 10, 15 and 30.
+
+- Type 15 (checkbox list): `<X|0.0.1|30407,2>` cleared the first of two options of a
+  volt-free contact's activity (3 → 2); the first option is bit 0. The controller echoed the
+  same value in item 30731 (0–10 V contact 2) as well.
+- Type 30 (curve): eModul sends every point's value in point order, `<X|0.0.1|2310,35,32,30,26>`;
+  the readback record keeps `min, max` and the `value, default, position` triples. The gateway
+  names these writes but cannot send them yet.
+- One command may carry several items: the Home Assistant tech integration sent
+  `<X|0.0.1|2320,32|2420,30|2401,0>`.
 
 - One write was read back differently: item 10351 (type 4, range 0–240) written
   as 14 came back as 16. A later write of 20 came back as 20. The cause is unknown.

@@ -184,6 +184,21 @@ void description_request() {
     assert(peer.last_data() == Bytes({3, 1, '<', 'P', 'W', '>'}));
 }
 
+void checkboxes() {
+    ControllerService service;
+    ControllerPeer peer(service);
+    peer.initialize();
+    // "Aktywność" of a volt-free contact on the i-3+, as captured with eModul: the value is a bit
+    // mask over the listed options ("Tryb letni" in bit 0, "Pozostałe tryby" in bit 1).
+    peer.text("<MI|1.0.0|1|30406,0,0,1,3052,0,0|30407,30406,15,1,3053,0,27,3,0,811,3265>");
+    assert(service.request_write("MI:30407", "4", "3", peer.now).code == ResultCode::OutOfRange);
+    assert(service.request_write("MI:30407", "-1", "3", peer.now).code == ResultCode::OutOfRange);
+    assert(service.request_write("MI:30407", "2", "3", peer.now).accepted());
+    assert(peer.dispatch_write() == "<X|0.0.1|30407,2>");
+    peer.text("<MI|1.0.0|0|30407,30406,15,1,3053,0,27,2,0,811,3265>");
+    assert(service.snapshot(peer.now).result.code == ResultCode::Confirmed);
+}
+
 void module_writes() {
     ControllerService service;
     // The Home Assistant tech integration sends several menu items in one command.
@@ -260,6 +275,7 @@ int main() {
     records();
     registration();
     description_request();
+    checkboxes();
     module_writes();
     zone_writes();
     std::cout << "PASS: record audit, binary records, registration answer, metadata query, "

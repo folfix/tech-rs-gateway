@@ -203,7 +203,8 @@ bool DynamicMenu::writable(const Item& i) const {
             i.f.size() > menu_field::MAXIMUM) ||
            (type == menu_type::BOOLEAN && i.f.size() > menu_field::MINIMUM) ||
            ((type == menu_type::CHOICE || type == menu_type::CONTROLLER_CHOICE) &&
-            i.f.size() > menu_field::OPTION_VALUE);
+            i.f.size() > menu_field::OPTION_VALUE) ||
+           (type == menu_type::CHECKBOXES && i.f.size() > menu_field::CHECKBOX_FIRST_OPTION);
 }
 
 int DynamicMenu::action_value(const Item& i) {
@@ -412,6 +413,14 @@ ResultCode DynamicMenu::request(const std::string& k, const std::string& v,
 
         if (!found) {
             return ResultCode::UnknownOption;
+        }
+    }
+
+    if (t == menu_type::CHECKBOXES) {
+        const size_t options = i.f.size() - menu_field::CHECKBOX_FIRST_OPTION;
+
+        if (n < 0 || options >= 31 || n >= (1 << options)) {
+            return ResultCode::OutOfRange;
         }
     }
 

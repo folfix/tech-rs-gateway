@@ -140,6 +140,9 @@ constexpr size_t UNIT = 11;
 constexpr size_t ACTION_SUBTYPE = 8;
 constexpr size_t OPTION_LABEL = 9;
 constexpr size_t OPTION_VALUE = 10;
+/// Checkbox lists (type 15): value, default, then one text ID per option; the value is a bit
+/// mask with the first option in bit 0.
+constexpr size_t CHECKBOX_FIRST_OPTION = 9;
 } // namespace menu_field
 
 namespace limits {
@@ -160,6 +163,7 @@ constexpr int OTHER_NUMBER = 3;
 constexpr int BOOLEAN = 10;
 constexpr int CHOICE = 11;
 constexpr int SCHEDULE = 12;
+constexpr int CHECKBOXES = 15;
 constexpr int ACTION = 20;
 constexpr int CURVE = 30;
 /// Controller-wide choice on the L-8 (operating mode); encoded like CHOICE.

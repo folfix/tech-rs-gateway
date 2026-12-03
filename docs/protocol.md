@@ -129,6 +129,7 @@ Description codes resolve through the [shared dictionaries](development.md#share
 | Menu 11 | Enumeration of label codes and numeric option values |
 | Menu 20 | Optional action dialog; confirmation values by subtype: 0→2, 1→1, 2→3 |
 | Menu 12 | Weekly schedule, read-only |
+| Menu 15 | Checkbox list: value is a bit mask over the option text IDs (first option bit 0) |
 | Menu 30 | Multi-point curve, read-only |
 | SU 1 | Temperature, with missing-value sentinels |
 | SU 23 | Valve overview: temperature, opening and pump state |

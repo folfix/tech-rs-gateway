@@ -91,7 +91,7 @@ bool known_menu_type(int type) {
     case menu_type::CHOICE:
     case menu_type::SCHEDULE:
     case 13:
-    case 15:
+    case menu_type::CHECKBOXES:
     case menu_type::ACTION:
     case menu_type::CURVE:
     case menu_type::CONTROLLER_CHOICE:

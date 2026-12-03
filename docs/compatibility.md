@@ -58,7 +58,7 @@ the following readings and settings:
 | Requested water temperature | Adjustable through the web interface and MQTT |
 | Valve opening and reported pump state | Readings where provided by the controller |
 | Pump operating mode | Adjustable where provided by the controller |
-| Other setpoints, switches and selections | Reading and writing for supported setting types |
+| Other setpoints, switches and selections | Reading and writing for supported setting types, including checkbox lists |
 | Calibration and other supported actions | Optional experimental actions, disabled by default |
 | Curves and schedules | Display only |
 
