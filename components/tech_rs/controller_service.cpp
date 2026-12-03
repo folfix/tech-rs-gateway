@@ -350,34 +350,54 @@ std::string ControllerService::describe_record_write(const std::string& record) 
     return key + " = " + rest;
 }
 
-void ControllerService::module_text(const std::string& text) {
-    if (text.rfind(module_text::WRITE_PREFIX, 0) == 0 && text.back() == '>') {
-        const auto parts = MenuText::split(text.substr(1, text.size() - 2), '|');
+std::optional<std::string> ControllerService::describe_module_write(const std::string& text) {
+    if (text.rfind(module_text::WRITE_PREFIX, 0) != 0 || text.back() != '>') {
+        return std::nullopt;
+    }
 
-        if (parts.size() >= 3 && parts[1] == module_text::MENU_WRITE_VERSION) {
-            const auto comma = parts[2].find(',');
+    const auto parts = MenuText::split(text.substr(1, text.size() - 2), '|');
+
+    if (parts.size() < 3) {
+        return std::nullopt;
+    }
+
+    std::string message = "Module wrote ";
+
+    if (parts[1] == module_text::MENU_WRITE_VERSION) {
+        // One command may carry several items, as the Home Assistant tech integration sends them.
+        for (size_t n = 2; n < parts.size(); ++n) {
+            const auto comma = parts[n].find(',');
             int id = 0;
 
-            if (comma != std::string::npos && DynamicMenu::integer(parts[2].substr(0, comma), id)) {
-                const auto key = key_for_id(id);
-                emit(GatewayEvent::Level::Info, "write_seen",
-                     "Module wrote " + (key.empty() ? "menu item " + std::to_string(id) : key) +
-                         " = " + parts[2].substr(comma + 1),
-                     text);
-                return;
-            }
-        }
-
-        if (parts.size() >= 3 && parts[1] == module_text::RECORD_WRITE_VERSION) {
-            std::string message = "Module wrote ";
-
-            for (size_t n = 2; n < parts.size(); ++n) {
-                message += (n > 2 ? "; " : "") + describe_record_write(parts[n]);
+            if (comma == std::string::npos ||
+                !DynamicMenu::integer(parts[n].substr(0, comma), id)) {
+                return std::nullopt;
             }
 
-            emit(GatewayEvent::Level::Info, "write_seen", message, text);
-            return;
+            const auto key = key_for_id(id);
+            message += std::string(n > 2 ? "; " : "") +
+                       (key.empty() ? "menu item " + std::to_string(id) : key) + " = " +
+                       parts[n].substr(comma + 1);
         }
+
+        return message;
+    }
+
+    if (parts[1] == module_text::RECORD_WRITE_VERSION) {
+        for (size_t n = 2; n < parts.size(); ++n) {
+            message += (n > 2 ? "; " : "") + describe_record_write(parts[n]);
+        }
+
+        return message;
+    }
+
+    return std::nullopt;
+}
+
+void ControllerService::module_text(const std::string& text) {
+    if (const auto message = describe_module_write(text)) {
+        emit(GatewayEvent::Level::Info, "write_seen", *message, text);
+        return;
     }
 
     if (text == module_text::FULL_DESCRIPTION) {

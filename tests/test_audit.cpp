@@ -184,6 +184,18 @@ void description_request() {
     assert(peer.last_data() == Bytes({3, 1, '<', 'P', 'W', '>'}));
 }
 
+void module_writes() {
+    ControllerService service;
+    // The Home Assistant tech integration sends several menu items in one command.
+    assert(*service.describe_module_write("<X|0.0.1|2320,32|2420,30|2401,0>") ==
+           "Module wrote menu item 2320 = 32; menu item 2420 = 30; menu item 2401 = 0");
+    assert(*service.describe_module_write("<X|0.0.1|2301,0>") == "Module wrote menu item 2301 = 0");
+    assert(!service.describe_module_write("<X|0.0.1|2320,32|bad>"));
+    assert(!service.describe_module_write("<X|0.0.1>"));
+    assert(!service.describe_module_write("<PW>"));
+    assert(!service.describe_module_write(""));
+}
+
 void zone_writes() {
     ControllerService service;
     std::vector<GatewayEvent> events;
@@ -248,6 +260,7 @@ int main() {
     records();
     registration();
     description_request();
+    module_writes();
     zone_writes();
     std::cout << "PASS: record audit, binary records, registration answer, metadata query, "
                  "read-only mode, description request and eModul-style zone writes\n";

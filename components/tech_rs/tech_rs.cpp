@@ -22,6 +22,35 @@ constexpr uint32_t DIAGNOSTICS_INTERVAL_MS = 5000;
 constexpr size_t READ_CHUNK = 256;
 constexpr size_t STATE_TEXT_BYTES = 250;
 constexpr size_t EVENT_DETAIL_BYTES = 1000;
+constexpr uint32_t EVENT_RETRY_INTERVAL_MS = 1000;
+
+#if defined(USE_API) && defined(USE_API_HOMEASSISTANT_SERVICES)
+// ESPHome 2026.11 and later report per connection whether it subscribed to actions, so a log
+// viewer connected without Home Assistant no longer swallows the events.
+template <typename Server>
+auto deliver(Server* server, const api::HomeassistantActionRequest& request, int)
+    -> decltype(bool((*server->active_clients().begin())->send_homeassistant_action(request))) {
+    bool delivered = false;
+
+    for (auto& client : server->active_clients()) {
+        delivered |= client->send_homeassistant_action(request);
+    }
+
+    return delivered;
+}
+
+// Older releases do not say; a connection with a state subscription is taken as Home Assistant.
+template <typename Server>
+bool deliver(Server* server, const api::HomeassistantActionRequest& request, long) {
+    if (!server->is_connected_with_state_subscription()) {
+        return false;
+    }
+
+    server->send_homeassistant_action(request);
+    return true;
+}
+
+#endif
 
 const char* log_tag(const std::string& kind) {
     if (kind.rfind("write", 0) == 0) {
@@ -223,9 +252,12 @@ void TechRsHub::loop() {
     }
 
 #if defined(USE_API) && defined(USE_API_HOMEASSISTANT_SERVICES)
-    while (!unsent_.empty() && api::global_api_server && api::global_api_server->is_connected()) {
-        send_event(unsent_.front());
-        unsent_.pop_front();
+    if (!unsent_.empty() && now - last_flush_ >= EVENT_RETRY_INTERVAL_MS) {
+        last_flush_ = now;
+
+        while (!unsent_.empty() && send_event(unsent_.front())) {
+            unsent_.pop_front();
+        }
     }
 #endif
 }
@@ -308,8 +340,7 @@ void TechRsHub::on_event(const GatewayEvent& event) {
     }
 
 #if defined(USE_API) && defined(USE_API_HOMEASSISTANT_SERVICES)
-    if (api::global_api_server && api::global_api_server->is_connected() && unsent_.empty()) {
-        send_event(action);
+    if (unsent_.empty() && send_event(action)) {
         return;
     }
 #endif
@@ -321,8 +352,12 @@ void TechRsHub::on_event(const GatewayEvent& event) {
     }
 }
 
-void TechRsHub::send_event(const Action& action) {
+bool TechRsHub::send_event(const Action& action) {
 #if defined(USE_API) && defined(USE_API_HOMEASSISTANT_SERVICES)
+    if (!api::global_api_server || !api::global_api_server->is_connected()) {
+        return false;
+    }
+
     const std::string service = "esphome.tech_rs_action";
     const std::string level = tech_rs_gateway::level_name(action.event.level);
     const std::string detail = clip(action.event.detail, EVENT_DETAIL_BYTES);
@@ -345,9 +380,10 @@ void TechRsHub::send_event(const Action& action) {
         entry.value = decltype(entry.value)(StringRef(*value));
     }
 
-    api::global_api_server->send_homeassistant_action(request);
+    return deliver(api::global_api_server, request, 0);
 #else
     (void)action;
+    return false;
 #endif
 }
 

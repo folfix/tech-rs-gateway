@@ -212,6 +212,12 @@ class ControllerService {
      */
     uint32_t revision();
     /**
+     * @brief Names what a module command changes, as the write events report it.
+     * @param text Complete module text, for example `<X|0.0.1|2320,32|2420,30>`.
+     * @return Every item the command writes, or nullopt when the text is not a write.
+     */
+    std::optional<std::string> describe_module_write(const std::string& text);
+    /**
      * @brief Validates and stages a write under the service's internal lock.
      * @param key Menu group and item ID, for example MU:101.
      * @param value Integer text in protocol units.

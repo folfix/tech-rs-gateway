@@ -270,13 +270,19 @@ class TechRsHub : public Component {
     std::deque<Action> unsent_;
     ESPPreferenceObject mode_preference_;
     uint32_t last_service_ = 0, last_reconnect_ = 0, last_refresh_ = 0, last_diagnostics_ = 0;
+    uint32_t last_flush_ = 0;
     uint32_t last_revision_ = 0, unknown_count_ = 0;
     bool last_online_ = false;
     std::string last_status_;
 
     void apply_mode(size_t index, bool save);
     void on_event(const tech_rs_gateway::GatewayEvent& event);
-    void send_event(const Action& action);
+    /**
+     * @brief Sends one action to Home Assistant as an esphome.tech_rs_action event.
+     * @param action Action to send.
+     * @return true once a connection subscribed to actions took it; false keeps it queued.
+     */
+    bool send_event(const Action& action);
     void reconnect(uint32_t now);
     void publish_diagnostics(uint32_t now);
 };
