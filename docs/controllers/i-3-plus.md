@@ -63,11 +63,14 @@ Every complete frame in the captures had a valid CRC. The decoded transfers are 
 5. **Registration.** After `000B`, the ST-507 sends `002B` with `000A = 0`, then
    `000A = 1` with `000C` (the eModul registration code, uint32 little-endian),
    and the controller re-sends `<INIT|6|7|>`. A local gateway can answer `000A = 1`.
-6. **Route `0202 FFFF`** was seen once, as the controller's answer to the module's
-   announcement right after a resumption. The ST-507 repeated the announcement.
-   Treat it as "not ready, retry" until it is understood.
+6. **Route `0202 FFFF`** is the controller's answer to the module's announcement right
+   after a resumption. The ST-507 repeats the announcement. With the gateway as the module
+   (2026-12-03) it followed a recovery exchange that a single corrupted controller frame
+   had started; waiting for `0201 FFFF` instead stalled the poll until the session timed
+   out and the controller began its description again. The gateway now announces again on
+   `0202 FFFF`, and also when an announcement stays unanswered for 5 s.
 7. **Module disabled in the controller menu.** The controller stops without a
-   closing frame. When the module is enabled again it resumes after about 49 s
+   closing frame and sends nothing at all, not even recovery frames. When the module is enabled again it resumes after about 49 s
    in the middle of the session, without recovery or `INIT`, and starts with a
    controller `0050` (`0033 = 01`).
 8. **ST-507 cadence.**
@@ -81,6 +84,14 @@ Every complete frame in the captures had a valid CRC. The decoded transfers are 
    - The first full MU/MI/SU dump after `INIT` takes several minutes, because MI
      on this controller has about 470 items. MI changes made during the dump are
      reported only after it finishes; MU and SU changes arrive within 4.5–9 s.
+
+### The gateway as the module
+
+On 2026-12-03 the gateway replaced the ST-507 on the i-3+ right after the ST-507 was
+unplugged, without disabling the module in the controller menu. The controller asked for
+metadata, sent `<INIT|6|7|>` and then its full description: 579 records in about
+8 minutes, polled every 4.5 s. A menu write (`<X|0.0.1|2520,33>`) was confirmed by the
+controller's readback within a second.
 
 ## Metadata records
 

@@ -29,6 +29,12 @@ API, without MQTT. It shares the protocol core with the MQTT and web gateway
 - A module session that resumes without a complete description asks for one with `<PW>`
   after 30 s. In listen mode the gateway cannot ask; records appear as the controller resends
   them, and all of them after the next session start. The "Request full description" button sends the same command.
+- A module session survives what the ST-507 survives: an announcement the controller refuses
+  with route `0202 FFFF` or leaves unanswered for 5 s is sent again, and a poll whose
+  acknowledgment was lost is dropped. Only a silent controller (15 s) or 30 s of refusals end
+  the session; the reason is reported as "Starting a new module session: …".
+- While the module is silent the controller sends a recovery frame every 3 s. The first one
+  of a run is reported, and the next transfer reports how long the run lasted.
 
 ## Actions and unknown data
 
@@ -37,12 +43,14 @@ sees from the other module, its own writes and their readback, registration requ
 changes, mode changes, controller type mismatches and anything it cannot decode.
 
 - **Home Assistant event** `esphome.tech_rs_action` with `kind`, `level`, `message`,
-  `detail`, `controller` and `age_s`. Events that occur while Home Assistant is disconnected
-  are queued (`queue_size`, default 50) and sent on reconnection.
+  `detail`, `controller` and `age_s`. Events are queued (`queue_size`, default 50) until a
+  connection has subscribed to Home Assistant actions; a log viewer connected without Home
+  Assistant does not take them.
 - **"Last action" text sensor** with the newest message.
 - **"Dump action log" button**: writes the retained actions to the ESP log.
 - **ESP log tags:** `tech.session`, `tech.meta` (registration, DHCP, metadata), `tech.write`
-  and `tech.unknown`. With `tech.wire: DEBUG` (and `logger: tx_buffer_size: 2048`) every
+  and `tech.unknown`. `tech.frame` at DEBUG logs the raw bytes received from the controller
+  and the monitor input and every frame the gateway sends; set it to INFO to silence it. With `tech.wire: DEBUG` (and `logger: tx_buffer_size: 2048`) every
   decoded transfer of both directions is logged in full, except routine polls. In listen mode
   with the monitor input this replaces a logic analyzer for learning how an app writes a
   setting: the module's command and the controller's readback appear in order.
@@ -89,6 +97,86 @@ constant, time limit (`time_limit`, default 120 minutes) or local schedule. A ne
 running time limit. The thermostat's off and heat modes switch the zone off and on. `language: pl` gives Polish
 default names to generated entities.
 
+## Diagnostics and board sizing
+
+The controller's records live in RAM, so the controller decides how much memory a board
+needs. ESPHome's `debug` component and a template sensor show it:
+
+```yaml
+debug:
+  update_interval: 30s
+
+sensor:
+  - platform: debug
+    free: {id: dbg_free, name: Free heap}
+    min_free: {id: dbg_min_free, name: Minimum free heap}
+    block: {id: dbg_block, name: Largest free block}
+  - platform: template
+    id: tech_records
+    name: Controller records
+    entity_category: diagnostic
+    update_interval: 30s
+    lambda: |-
+      const uint32_t now = millis();
+      size_t total = 0;
+      for (const char *group : {"MU", "MI", "MS", "SU", "LISTWY"}) {
+        total += id(tech).service().page(group, 0, now).total;
+      }
+      return total;
+```
+
+Avoid IDs such as `mem_free` that clash with C functions in the build.
+
+Measured on an ESP32-S3 without PSRAM in module mode with an i-3+ (579 records, debug
+logging on): free internal heap fell from about 240 KB before the description to about
+102 KB after it, with a minimum of 78 KB and a largest free block of 55 KB. That is roughly
+250–290 bytes per record. An L-8 sends about 435 records. A board should keep a comfortable
+margin above these figures after its own Wi-Fi and API buffers.
+
+## Status LED example
+
+A single addressable LED can show the gateway state from the hub's public service. This
+example assumes a WS2812 on GPIO38 (LOLIN S3) and the `unknown_events` sensor with
+`id: tech_unknown`:
+
+```yaml
+light:
+  - platform: esp32_rmt_led_strip
+    id: status_led
+    internal: true
+    pin: GPIO38
+    num_leds: 1
+    chipset: WS2812
+    channel_colors: GRB
+
+interval:
+  - interval: 100ms
+    then:
+      - lambda: |-
+          static uint32_t shown = 0xFFFFFFFF;
+          const uint32_t now = millis();
+          auto &svc = id(tech).service();
+          const auto status = svc.snapshot(now);
+          float r = 0, g = 0, b = 0;
+          if (svc.controller_mismatch()) { r = 1; }                 // wrong controller type
+          else if (!status.online) { r = 1; }                        // controller silent
+          else if (!wifi::global_wifi_component->is_connected()) { b = 1; }
+          else if (svc.revision() == 0) { r = 1; g = 0.8f; }        // no record yet
+          else if (id(tech_unknown).state > 0) { r = 0.6f; b = 1; } // undecoded data
+          else if (status.busy()) { g = 0.8f; b = 1; }              // write in progress
+          else { g = 1; }                                            // all good
+          const uint32_t key = (uint32_t(r * 255) << 16) | (uint32_t(g * 255) << 8) | uint32_t(b * 255);
+          if (key == shown) return;
+          shown = key;
+          auto call = id(status_led).turn_on();
+          call.set_rgb(r, g, b);
+          call.set_brightness(0.3f);
+          call.set_transition_length(0);
+          call.perform();
+```
+
+Set `logger: logs: light: INFO` so that the colour changes do not fill the log.
+
 ## Hardware
 
 The examples use a LOLIN S3 V1.0.0: GPIO5 receives the controller's TX through a MAX3232,
@@ -96,3 +184,9 @@ GPIO4 transmits through the MAX3232 and a jumper (J1) to the controller's RX, an
 receives the other module's TX through a second, high-impedance receiver for listen mode.
 Logs and the first upload use the USB-C port marked OTG. See [hardware](hardware.md) for the
 MAX3232 and the RJ12 cable.
+
+A MAX3232 has two receivers and two drivers, so one module can serve both the main channel
+and the listen-only receiver: the second receiver's input goes to the controller's RX line
+and its output to GPIO6. Tie the unused driver input to the module's supply. Instead of the
+J1 jumper, a two-position switch can connect the controller's RX line either to the main
+driver output (module modes) or to the second receiver input (listen mode).

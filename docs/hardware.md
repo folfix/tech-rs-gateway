@@ -15,6 +15,13 @@ The reference MAX3232 module has TTL/RS232 sides, direction arrows and paired
 supply pads. A manufacturer part number is not available; identify equivalent
 modules by their supply requirements and terminal functions.
 The MAX3232 IC name alone does not determine a module's footprint or pin order.
+On some mini-boards the square signal pads appear on both faces at the same positions
+without being the same contact: on the boards checked here a pad on one face had no
+continuity with the pad behind it, so each face may reach a different channel of the IC, or
+none. Before soldering, check with a meter which IC pin each pad reaches (T1IN 11, R1OUT 12,
+R1IN 13, T1OUT 14; T2IN 10, R2OUT 9, R2IN 8, T2OUT 7) and keep a receiver's input and output,
+and a driver's input and output, on the same channel. The round supply pads are plated
+through-holes and are the same contact on both faces.
 The manufacturer's [MAX3232 datasheet](https://www.ti.com/product/MAX3232) describes
 the IC, not the origin of the particular assembled mini-board.
 
