@@ -24,8 +24,8 @@ transfers and resumption without `INIT`.
 
 A TECH L-8 zone controller (software 3.0.17) with an ST-507 module uses the same protocol
 and adds a zone text group, `LISTWY`. The native [`tech_rs` component](esphome-component.md)
-reads its zones in listen mode; writing the zones' constant temperature has not been tried
-on a controller yet. The [L-8 notes](controllers/l-8.md) describe the records.
+reads its zones and, in module read-write mode, sets a zone's constant temperature; the
+controller confirms those writes. The [L-8 notes](controllers/l-8.md) describe the records.
 
 ### Identifying an unlisted controller
 
