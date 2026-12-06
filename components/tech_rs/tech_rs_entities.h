@@ -212,7 +212,7 @@ class ZoneClimate : public climate::Climate, public Binding {
 
     TechRsHub* hub_ = nullptr;
     int zone_ = 1, zone_id_ = -1, mode_id_ = -1;
-    int time_limit_ = 120, mode_code_ = -1, minutes_left_ = -1;
+    int time_limit_ = 120;
     const char* constant_ = "Constant";
     const char* timed_ = "Time limit";
     const char* schedule_ = "Schedule";

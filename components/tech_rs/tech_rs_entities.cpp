@@ -200,10 +200,9 @@ void ZoneClimate::control(const climate::ClimateCall& call) {
             mode = zone_type::MODE_LOCAL_SCHEDULE;
         }
     } else if (call.get_target_temperature().has_value()) {
-        // A new target keeps a running time limit, otherwise it becomes a constant target.
-        mode = mode_code_ == zone_type::MODE_TIME_LIMITED ? zone_type::MODE_TIME_LIMITED
-                                                          : zone_type::MODE_CONSTANT;
-        minutes = minutes_left_ > 0 ? minutes_left_ : time_limit_;
+        // A target set from Home Assistant is always constant: it replaces a time limit or a
+        // schedule, including one started on the controller or on a room regulator.
+        mode = zone_type::MODE_CONSTANT;
     }
 
     if (call.get_mode().has_value() && hub_) {
@@ -283,19 +282,14 @@ void ZoneClimate::refresh(TechRsHub* hub, uint32_t now, bool online) {
                                                                : climate::CLIMATE_MODE_HEAT;
     int minutes = MISSING;
 
-    mode_code_ = -1;
-    minutes_left_ = -1;
-
     if (mode_record) {
         const int code = integer_field(*mode_record, zone_field::MODE);
-        mode_code_ = code;
 
         if (code == zone_type::MODE_CONSTANT) {
             set_custom_preset_(constant_);
         } else if (code == zone_type::MODE_TIME_LIMITED) {
             set_custom_preset_(timed_);
             minutes = integer_field(*mode_record, zone_field::MODE_MINUTES);
-            minutes_left_ = minutes;
         } else if (code != zone_type::MODE_OFF) {
             set_custom_preset_(schedule_);
         } else {

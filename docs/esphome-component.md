@@ -109,8 +109,9 @@ tech_rs:
 Each listed zone becomes a `climate` entity (current and target temperature, heating or idle,
 the L-8 mode as a preset) plus optional sensors for the room regulator's battery and signal
 and for the minutes left in a time-limited mode. Changing the target or the preset sends the same zone mode record write as the eModul app:
-constant, time limit (`time_limit`, default 120 minutes) or local schedule. A new target keeps a
-running time limit. The thermostat's off and heat modes switch the zone off and on. `language: pl` gives Polish
+constant, time limit (`time_limit`, default 120 minutes) or local schedule. A new target is
+always constant: it replaces a running time limit or schedule, also one set on the controller or
+a room regulator. The thermostat's off and heat modes switch the zone off and on. `language: pl` gives Polish
 default names to generated entities.
 
 ## Diagnostics and board sizing
