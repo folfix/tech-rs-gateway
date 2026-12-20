@@ -24,6 +24,11 @@ const char* mode_name(ControllerService::Mode mode) {
 
     return "listen";
 }
+
+/// A temperature in tenths of a degree as the write events show it, for example `21.5 C`.
+std::string tenths(int value) {
+    return std::to_string(value / 10) + "." + std::to_string(std::abs(value % 10)) + " C";
+}
 } // namespace
 
 ControllerService::ControllerService(std::function<size_t()> available_heap)
@@ -355,10 +360,6 @@ std::string ControllerService::describe_record_write(const std::string& record) 
     }
 
     if (type == zone_type::MODE && fields.size() == 5) {
-        const auto tenths = [](int v) {
-            return std::to_string(v / 10) + "." + std::to_string(std::abs(v % 10)) + " C";
-        };
-
         switch (value(1)) {
         case zone_type::MODE_CONSTANT:
             return prefix + "constant " + tenths(value(3));
@@ -457,34 +458,147 @@ void ControllerService::module_text(const std::string& text) {
     emit(GatewayEvent::Level::Unknown, "unknown_text", "Module sent unknown text", text);
 }
 
+OperationResult ControllerService::refuse_zone(int zone, ResultCode code, const std::string& why) {
+    emit(GatewayEvent::Level::Warning, "write_rejected",
+         "Zone " + std::to_string(zone) + " change refused: " + why);
+    return {code, "zone " + std::to_string(zone)};
+}
+
+std::string ControllerService::describe_zone(const ZoneRequest& request) const {
+    const auto prefix = "zone " + std::to_string(request.zone) + " ";
+
+    if (request.state) {
+        return prefix + (request.on ? "on" : "off");
+    }
+
+    switch (request.mode) {
+    case zone_type::MODE_CONSTANT:
+        return prefix + "constant " + tenths(request.target);
+    case zone_type::MODE_TIME_LIMITED:
+        return prefix + "time limit " + std::to_string(request.minutes) + " min, " +
+               tenths(request.target);
+    case zone_type::MODE_LOCAL_SCHEDULE:
+        return prefix + "local schedule";
+    default:
+        return prefix + "global schedule " + std::to_string(request.schedule + 1);
+    }
+}
+
 OperationResult ControllerService::request_zone_mode(int zone, int mode, int minutes, int target,
                                                      int schedule, uint32_t now) {
-    const auto refuse = [&](ResultCode code, const std::string& why) {
-        emit(GatewayEvent::Level::Warning, "write_rejected",
-             "Zone " + std::to_string(zone) + " change refused: " + why);
-        return OperationResult{code, "zone " + std::to_string(zone)};
-    };
+    ZoneRequest request;
+    request.zone = zone;
+    request.mode = mode;
+    request.minutes = minutes;
+    request.target = target;
+    request.schedule = schedule;
+    request.requested = now;
+    return request_zone(request, now);
+}
+
+OperationResult ControllerService::request_zone_state(int zone, bool on, uint32_t now) {
+    ZoneRequest request;
+    request.zone = zone;
+    request.state = true;
+    request.on = on;
+    request.requested = now;
+    return request_zone(request, now);
+}
+
+OperationResult ControllerService::request_zone(const ZoneRequest& request, uint32_t now) {
+    const int zone = request.zone;
 
     if (mode_ != Mode::ModuleReadWrite || mismatch_) {
-        return refuse(ResultCode::CommandsDisabled,
-                      mismatch_ ? "controller type differs from the configuration"
-                                : std::string("gateway mode is ") + mode_name(mode_));
+        return refuse_zone(zone, ResultCode::CommandsDisabled,
+                           mismatch_ ? "controller type differs from the configuration"
+                                     : std::string("gateway mode is ") + mode_name(mode_));
     }
 
-    if (record_write_.active) {
-        return refuse(ResultCode::Busy, "another zone write is in progress");
+    if (!request.state) {
+        const int mode = request.mode;
+
+        if (mode == zone_type::MODE_GLOBAL_SCHEDULE &&
+            (request.schedule < 0 || request.schedule > 4)) {
+            return refuse_zone(zone, ResultCode::UnknownOption,
+                               "global schedule index outside 0-4");
+        }
+
+        if (mode != zone_type::MODE_CONSTANT && mode != zone_type::MODE_TIME_LIMITED &&
+            mode != zone_type::MODE_LOCAL_SCHEDULE && mode != zone_type::MODE_GLOBAL_SCHEDULE) {
+            return refuse_zone(zone, ResultCode::UnknownOption,
+                               "unsupported zone mode " + std::to_string(mode));
+        }
+
+        const bool timed = mode == zone_type::MODE_TIME_LIMITED;
+        const bool fixed = mode == zone_type::MODE_CONSTANT || timed;
+
+        if (fixed && (request.target < 50 || request.target > 350)) {
+            return refuse_zone(zone, ResultCode::OutOfRange, "target outside 5.0-35.0 C");
+        }
+
+        if (timed && (request.minutes < 1 || request.minutes > 6000)) {
+            return refuse_zone(zone, ResultCode::OutOfRange, "duration outside 1-6000 minutes");
+        }
     }
 
-    if (mode == zone_type::MODE_GLOBAL_SCHEDULE && (schedule < 0 || schedule > 4)) {
-        return refuse(ResultCode::UnknownOption, "global schedule index outside 0-4");
+    if (!record_write_.active) {
+        return start_zone(request, now);
     }
 
-    if (mode != zone_type::MODE_CONSTANT && mode != zone_type::MODE_TIME_LIMITED &&
-        mode != zone_type::MODE_LOCAL_SCHEDULE && mode != zone_type::MODE_GLOBAL_SCHEDULE) {
-        return refuse(ResultCode::UnknownOption, "unsupported zone mode " + std::to_string(mode));
+    // The controller takes one zone write at a time. A thermostat wants its zone to end on the
+    // last value, as a Home Assistant number does: keep the newest change for after this write.
+    auto waiting =
+        std::find_if(zone_waiting_.begin(), zone_waiting_.end(), [&](const ZoneRequest& w) {
+            return w.zone == zone && w.state == request.state;
+        });
+    std::string replaced;
+
+    if (waiting != zone_waiting_.end()) {
+        replaced = describe_zone(*waiting);
+        *waiting = request;
+    } else if (zone_waiting_.size() < limits::MAX_DEFERRED_WRITES) {
+        zone_waiting_.push_back(request);
+    } else {
+        return refuse_zone(zone, ResultCode::Busy, "too many zone changes are waiting");
     }
 
+    emit(GatewayEvent::Level::Info, "write_deferred",
+         "Write " + describe_zone(request) + " waits for the zone write in progress" +
+             (replaced.empty() ? std::string() : " and replaces " + replaced));
+    return {ResultCode::Deferred, "zone " + std::to_string(zone)};
+}
+
+OperationResult ControllerService::start_zone(const ZoneRequest& request, uint32_t now) {
+    const int zone = request.zone;
     const auto group = std::string(text_group::ZONES);
+
+    if (request.state) {
+        std::string zone_id;
+
+        for (const auto& item : records(group, zone_type::ZONE, now)) {
+            if (DynamicMenu::field(item.record, zone_field::INDEX) == zone - 1) {
+                zone_id = item.record.f[menu_field::ID];
+            }
+        }
+
+        if (zone_id.empty() || !snapshot(now).online) {
+            return refuse_zone(zone, ResultCode::MissingItem, "zone records have not arrived yet");
+        }
+
+        // -1 switches a zone off and -2 on; the controller then reports state -1 or its alarm
+        // state.
+        const std::string text = std::string("<X|") + module_text::RECORD_WRITE_VERSION + "|" +
+                                 zone_id + "," + (request.on ? "-2" : "-1") + ">";
+        record_write_ = {
+            text, group + ":" + zone_id, "", zone_field::STATE, -1, request.on, -1, now, true,
+            false};
+        record_write_.description = describe_zone(request);
+        emit(GatewayEvent::Level::Info, "write_requested", "Writing " + record_write_.description,
+             text);
+        return {ResultCode::Queued, record_write_.key};
+    }
+
+    const int mode = request.mode;
     int zone_id = -1;
     std::optional<ItemSnapshot> mode_record, schedule_record;
 
@@ -505,28 +619,21 @@ OperationResult ControllerService::request_zone_mode(int zone, int mode, int min
         const int index = DynamicMenu::field(item.record, zone_field::SCHEDULE_INDEX);
 
         if ((mode == zone_type::MODE_LOCAL_SCHEDULE && parent == zone_id) ||
-            (mode == zone_type::MODE_GLOBAL_SCHEDULE && parent != zone_id && index == schedule)) {
+            (mode == zone_type::MODE_GLOBAL_SCHEDULE && parent != zone_id &&
+             index == request.schedule)) {
             schedule_record = item;
         }
     }
 
     if (zone_id < 0 || !mode_record || !snapshot(now).online) {
-        return refuse(ResultCode::MissingItem, "zone records have not arrived yet");
+        return refuse_zone(zone, ResultCode::MissingItem, "zone records have not arrived yet");
     }
 
     const bool timed = mode == zone_type::MODE_TIME_LIMITED;
     const bool fixed = mode == zone_type::MODE_CONSTANT || timed;
 
-    if (fixed && (target < 50 || target > 350)) {
-        return refuse(ResultCode::OutOfRange, "target outside 5.0-35.0 C");
-    }
-
-    if (timed && (minutes < 1 || minutes > 6000)) {
-        return refuse(ResultCode::OutOfRange, "duration outside 1-6000 minutes");
-    }
-
     if (!fixed && !schedule_record) {
-        return refuse(ResultCode::MissingItem, "schedule record has not arrived yet");
+        return refuse_zone(zone, ResultCode::MissingItem, "schedule record has not arrived yet");
     }
 
     const auto& mode_fields = mode_record->record.f;
@@ -535,8 +642,9 @@ OperationResult ControllerService::request_zone_mode(int zone, int mode, int min
 
     if (fixed) {
         // eModul keeps the current schedule index when it sets a fixed target.
-        text += mode_id + "," + std::to_string(mode) + "," + std::to_string(timed ? minutes : 0) +
-                "," + std::to_string(target) + "," + mode_fields[zone_field::MODE_SCHEDULE];
+        text += mode_id + "," + std::to_string(mode) + "," +
+                std::to_string(timed ? request.minutes : 0) + "," + std::to_string(request.target) +
+                "," + mode_fields[zone_field::MODE_SCHEDULE];
     } else {
         // eModul sends the schedule itself (without its index field) before the mode.
         const auto& schedule_fields = schedule_record->record.f;
@@ -547,7 +655,7 @@ OperationResult ControllerService::request_zone_mode(int zone, int mode, int min
         }
 
         text += "|" + mode_id + "," + std::to_string(mode) + ",0,0," +
-                std::to_string(mode == zone_type::MODE_GLOBAL_SCHEDULE ? schedule : 0);
+                std::to_string(mode == zone_type::MODE_GLOBAL_SCHEDULE ? request.schedule : 0);
     }
 
     text += ">";
@@ -557,7 +665,7 @@ OperationResult ControllerService::request_zone_mode(int zone, int mode, int min
                      zone_field::MODE,
                      mode,
                      false,
-                     fixed ? target : -1,
+                     fixed ? request.target : -1,
                      now,
                      true,
                      false};
@@ -568,45 +676,78 @@ OperationResult ControllerService::request_zone_mode(int zone, int mode, int min
     return {ResultCode::Queued, record_write_.key};
 }
 
-OperationResult ControllerService::request_zone_state(int zone, bool on, uint32_t now) {
-    const auto refuse = [&](ResultCode code, const std::string& why) {
-        emit(GatewayEvent::Level::Warning, "write_rejected",
-             "Zone " + std::to_string(zone) + " change refused: " + why);
-        return OperationResult{code, "zone " + std::to_string(zone)};
-    };
-
-    if (mode_ != Mode::ModuleReadWrite || mismatch_) {
-        return refuse(ResultCode::CommandsDisabled,
-                      mismatch_ ? "controller type differs from the configuration"
-                                : std::string("gateway mode is ") + mode_name(mode_));
-    }
-
-    if (record_write_.active) {
-        return refuse(ResultCode::Busy, "another zone write is in progress");
-    }
-
+bool ControllerService::zone_has(const ZoneRequest& request, uint32_t now) {
     const auto group = std::string(text_group::ZONES);
-    std::string zone_id;
+    std::optional<ItemSnapshot> zone_record;
 
     for (const auto& item : records(group, zone_type::ZONE, now)) {
-        if (DynamicMenu::field(item.record, zone_field::INDEX) == zone - 1) {
-            zone_id = item.record.f[menu_field::ID];
+        if (DynamicMenu::field(item.record, zone_field::INDEX) == request.zone - 1) {
+            zone_record = item;
         }
     }
 
-    if (zone_id.empty() || !snapshot(now).online) {
-        return refuse(ResultCode::MissingItem, "zone records have not arrived yet");
+    if (!zone_record) {
+        return false;
     }
 
-    // -1 switches a zone off and -2 on; the controller then reports state -1 or its alarm state.
-    const std::string text = std::string("<X|") + module_text::RECORD_WRITE_VERSION + "|" +
-                             zone_id + "," + (on ? "-2" : "-1") + ">";
-    record_write_ = {text, group + ":" + zone_id, "", zone_field::STATE, -1, on, -1, now, true,
-                     false};
-    record_write_.description = "zone " + std::to_string(zone) + (on ? " on" : " off");
-    emit(GatewayEvent::Level::Info, "write_requested", "Writing " + record_write_.description,
-         text);
-    return {ResultCode::Queued, record_write_.key};
+    if (request.state) {
+        const bool off =
+            DynamicMenu::field(zone_record->record, zone_field::STATE) == zone_type::STATE_OFF;
+        return request.on != off;
+    }
+
+    // A time limit sent again starts its countdown anew, and a schedule may have changed.
+    if (request.mode != zone_type::MODE_CONSTANT) {
+        return false;
+    }
+
+    const int zone_id = DynamicMenu::field(zone_record->record, menu_field::ID);
+
+    for (const auto& item : records(group, zone_type::MODE, now)) {
+        if (DynamicMenu::field(item.record, menu_field::PARENT) == zone_id) {
+            return DynamicMenu::field(item.record, zone_field::MODE) == zone_type::MODE_CONSTANT &&
+                   DynamicMenu::field(item.record, zone_field::MODE_TARGET) == request.target;
+        }
+    }
+
+    return false;
+}
+
+void ControllerService::next_zone(bool online, uint32_t now) {
+    if (mode_ != Mode::ModuleReadWrite || mismatch_) {
+        zone_waiting_.clear();
+        return;
+    }
+
+    if (record_write_.active || zone_waiting_.empty()) {
+        return;
+    }
+
+    const auto& next = zone_waiting_.front();
+    const auto waited = "Write " + describe_zone(next);
+
+    if (now - next.requested > timing::DEFERRED_WRITE_MAX_AGE_MS) {
+        emit(GatewayEvent::Level::Warning, "write_dropped",
+             waited + " dropped: it waited too long for the zone write in progress");
+        zone_waiting_.erase(zone_waiting_.begin());
+        return;
+    }
+
+    // Offline, the change keeps waiting until the session is back or it is too old.
+    if (!online) {
+        return;
+    }
+
+    const auto request = next;
+    zone_waiting_.erase(zone_waiting_.begin());
+
+    if (zone_has(request, now)) {
+        emit(GatewayEvent::Level::Info, "write_skipped",
+             waited + " skipped: the controller already has this value");
+        return;
+    }
+
+    start_zone(request, now);
 }
 
 void ControllerService::check_record_write(uint32_t now) {
@@ -918,6 +1059,7 @@ void ControllerService::tick(uint32_t now) {
     enum class Next { None, Started, Rejected, Dropped, Unneeded } next_outcome = Next::None;
     DeferredWrite next;
     ResultCode next_code = ResultCode::None;
+    bool online = false;
 
     {
         std::lock_guard<std::mutex> lock(menu_.mutex);
@@ -999,6 +1141,8 @@ void ControllerService::tick(uint32_t now) {
             ask_description = menu_.online && !menu_.full_description && !description_requested_ &&
                               now - session.started > timing::DESCRIPTION_WAIT_MS;
         }
+
+        online = menu_.online;
     }
 
     report_result();
@@ -1025,6 +1169,8 @@ void ControllerService::tick(uint32_t now) {
     case Next::None:
         break;
     }
+
+    next_zone(online, now);
 
     if (record_write_.active && !record_write_.queued && mode_ != Mode::Listen &&
         session_.queue_text(record_write_.text)) {

@@ -255,9 +255,12 @@ class ControllerService {
      * modes; ignored for schedules.
      * @param schedule Global schedule index 0–4 for MODE_GLOBAL_SCHEDULE; ignored otherwise.
      * @param now Current monotonic time in milliseconds.
-     * @return Queued, or the reason for refusal. Readback arrives later as an event.
+     * @return Queued, Deferred, or the reason for refusal. Readback arrives later as an event.
      * @note Sends `<X|1.2.13|…>` with the zone's mode record and, for schedules, the schedule
      * record, as captured from eModul. Only in ModuleReadWrite mode with a matching controller.
+     * @note A change that arrives while another zone write is in progress is Deferred: the newest
+     * mode change per zone waits and is sent by tick() once that write has ended, so quick changes
+     * from Home Assistant on several zones all reach the controller.
      */
     tech_rs_gateway::OperationResult request_zone_mode(int zone, int mode, int minutes, int target,
                                                        int schedule, uint32_t now);
@@ -266,9 +269,11 @@ class ControllerService {
      * @param zone Zone number from 1, as shown on the controller.
      * @param on true to switch the zone on, false to switch it off.
      * @param now Current monotonic time in milliseconds.
-     * @return Queued, or the reason for refusal. Readback arrives later as an event.
+     * @return Queued, Deferred, or the reason for refusal. Readback arrives later as an event.
      * @note Sends `<X|1.2.13|ID,-1>` (off) or `<X|1.2.13|ID,-2>` (on) for the zone record. A zone
      * without a room regulator stays off. Only in ModuleReadWrite mode with a matching controller.
+     * @note Deferred like request_zone_mode() while another zone write is in progress; the newest
+     * on/off change per zone waits.
      */
     tech_rs_gateway::OperationResult request_zone_state(int zone, bool on, uint32_t now);
 
@@ -299,6 +304,18 @@ class ControllerService {
 
     RecordWrite record_write_;
 
+    /// A zone change, validated and waiting for the zone write in progress.
+    struct ZoneRequest {
+        int zone = 0;
+        bool state = false; ///< Switch on or off rather than change the mode.
+        bool on = false;
+        int mode = 0, minutes = 0, target = 0, schedule = 0;
+        uint32_t requested = 0;
+    };
+
+    /// The newest waiting change per zone and kind, oldest first; used from the loop only.
+    std::vector<ZoneRequest> zone_waiting_;
+
     /// A scalar write waiting for the one in progress; guarded by the menu mutex.
     struct DeferredWrite {
         std::string key, value;
@@ -322,6 +339,17 @@ class ControllerService {
     void report_result();
     std::string key_for_id(int id);
     std::string describe_record_write(const std::string& record);
+    /// Validates a zone change, then starts it or lets it wait for the zone write in progress.
+    tech_rs_gateway::OperationResult request_zone(const ZoneRequest& request, uint32_t now);
+    /// Builds and stages the record write of a validated zone change.
+    tech_rs_gateway::OperationResult start_zone(const ZoneRequest& request, uint32_t now);
+    tech_rs_gateway::OperationResult refuse_zone(int zone, tech_rs_gateway::ResultCode code,
+                                                 const std::string& why);
+    /// Reports whether the zone records already show what a waiting change asks for.
+    bool zone_has(const ZoneRequest& request, uint32_t now);
+    std::string describe_zone(const ZoneRequest& request) const;
+    /// Starts, skips or drops the oldest waiting zone change once no zone write is in progress.
+    void next_zone(bool online, uint32_t now);
     int zone_number(int zone_id);
     void check_record_write(uint32_t now);
 };

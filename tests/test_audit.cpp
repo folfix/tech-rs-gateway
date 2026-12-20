@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "support/controller_peer.h"
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 using namespace tech_rs_gateway;
@@ -245,7 +246,6 @@ void zone_writes() {
 
     // Exactly the commands captured from eModul.
     expect(zone_type::MODE_TIME_LIMITED, 120, 223, 0, "<X|1.2.13|100,4,120,223,0>");
-    assert(service.request_zone_mode(1, 3, 0, 214, 0, peer.now).code == ResultCode::Busy);
     confirm("<LISTWY|1.0.0|0|100,120,102,4,119,223,0>");
     expect(zone_type::MODE_LOCAL_SCHEDULE, 0, 0, 0,
            "<X|1.2.13|140,62,260,300,600,240,660,1380,240,6100,6100,200,150,6100,6100,200,6100,"
@@ -256,8 +256,6 @@ void zone_writes() {
     expect(zone_type::MODE_GLOBAL_SCHEDULE, 0, 0, 1,
            "<X|1.2.13|151,62,260,300,600,240,660,1380,240,6100,6100,200,260,480,660,240,720,1380,"
            "240,6100,6100,200|100,2,0,0,1>");
-
-    assert(service.request_zone_mode(3, 3, 0, 210, 0, peer.now).code == ResultCode::Busy);
     confirm("<LISTWY|1.0.0|0|100,120,102,2,6100,240,1>");
 
     // Switching off and on, as eModul does it.
@@ -274,6 +272,72 @@ void zone_writes() {
     assert(service.request_zone_mode(1, 3, 0, 210, 0, peer.now).code ==
            ResultCode::CommandsDisabled);
 }
+
+void zone_write_queue() {
+    ControllerService service;
+    std::vector<GatewayEvent> events;
+    service.set_event_sink([&events](const GatewayEvent& event) {
+        events.push_back(event);
+    });
+    ControllerPeer peer(service);
+    peer.initialize();
+    peer.text("<SU|1.0.0|1|99999,0,50,1,3.0.17,873,29,6,\"L-8\",00000000>");
+    service.set_expected_controller("L-8");
+    // Two zones, both constant: 21.5 C and 21.0 C.
+    peer.text("<LISTWY|1.0.0|1|99,0,100|120,99,101,0,215,215,0,0,65,100,0,1,0|"
+              "121,99,101,1,200,210,0,0,65,100,0,1,0|100,120,102,3,6100,215,0|"
+              "101,121,102,3,6100,210,0>");
+
+    const auto seen = [&](const std::string& kind, const std::string& text) {
+        return std::any_of(events.begin(), events.end(), [&](const GatewayEvent& event) {
+            return event.kind == kind && event.message.find(text) != std::string::npos;
+        });
+    };
+    const auto constant = [&](int zone, int target) {
+        return service.request_zone_mode(zone, zone_type::MODE_CONSTANT, 0, target, 0, peer.now)
+            .code;
+    };
+
+    // Several zones changed at once, as from a dashboard: the first is written, the rest wait,
+    // and a newer change of a waiting zone replaces the older one.
+    assert(constant(1, 210) == ResultCode::Queued);
+    assert(constant(2, 205) == ResultCode::Deferred);
+    assert(constant(2, 215) == ResultCode::Deferred);
+    assert(seen("write_deferred", "Write zone 2 constant 21.5 C waits for the zone write in "
+                                  "progress and replaces zone 2 constant 20.5 C"));
+    assert(constant(1, 220) == ResultCode::Deferred);
+    assert(service.request_zone_state(2, false, peer.now).code == ResultCode::Deferred);
+    assert(!seen("write_rejected", "Zone"));
+
+    // Each waiting change follows once the previous one is confirmed, oldest first.
+    assert(peer.dispatch_write() == "<X|1.2.13|100,3,0,210,0>");
+    peer.text("<LISTWY|1.0.0|0|100,120,102,3,6100,210,0>");
+    assert(seen("write_confirmed", "Controller confirmed zone 1 constant 21.0 C"));
+    assert(peer.dispatch_write() == "<X|1.2.13|101,3,0,215,0>");
+    peer.text("<LISTWY|1.0.0|0|101,121,102,3,6100,215,0>");
+    assert(peer.dispatch_write() == "<X|1.2.13|100,3,0,220,0>");
+    peer.text("<LISTWY|1.0.0|0|100,120,102,3,6100,220,0>");
+    assert(peer.dispatch_write() == "<X|1.2.13|121,-1>");
+    peer.text("<LISTWY|1.0.0|0|121,99,101,1,200,215,0,-1,65,100,0,1,0>");
+    assert(seen("write_confirmed", "Controller confirmed zone 2 off"));
+
+    // A waiting change the controller already has is skipped.
+    assert(constant(1, 225) == ResultCode::Queued);
+    assert(constant(2, 215) == ResultCode::Deferred);
+    assert(peer.dispatch_write() == "<X|1.2.13|100,3,0,225,0>");
+    peer.text("<LISTWY|1.0.0|0|100,120,102,3,6100,225,0>");
+    assert(seen("write_skipped", "Write zone 2 constant 21.5 C skipped"));
+
+    // One that waits too long, here behind a write without readback, is dropped.
+    assert(constant(1, 230) == ResultCode::Queued);
+    assert(peer.dispatch_write() == "<X|1.2.13|100,3,0,230,0>");
+    assert(constant(2, 200) == ResultCode::Deferred);
+    peer.now += timing::DEFERRED_WRITE_MAX_AGE_MS + 1;
+    service.tick(peer.now);
+    service.tick(++peer.now);
+    assert(seen("write_timeout", "No readback for zone 1 constant 23.0 C"));
+    assert(seen("write_dropped", "Write zone 2 constant 20.0 C dropped"));
+}
 } // namespace
 
 int main() {
@@ -285,6 +349,8 @@ int main() {
     checkboxes();
     module_writes();
     zone_writes();
+    zone_write_queue();
     std::cout << "PASS: record audit, binary records, registration answer, metadata query, "
-                 "read-only mode, description request and eModul-style zone writes\n";
+                 "read-only mode, description request, eModul-style zone writes and the zone "
+                 "write queue\n";
 }

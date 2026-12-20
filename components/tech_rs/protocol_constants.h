@@ -164,7 +164,8 @@ constexpr size_t RECOVERY_HEAP_BYTES = 80000;
 constexpr size_t MENU_PAGE_SIZE = 24;
 constexpr unsigned MAX_PARENT_DEPTH = 32;
 constexpr unsigned MAX_RELOAD_ATTEMPTS = 2;
-/// Items with a write waiting for the current one; the newest value per item is kept.
+/// Items with a write waiting for the current one; the newest value per item is kept. The same
+/// bound applies to waiting L-8 zone changes, one per zone and kind (mode, on/off).
 constexpr size_t MAX_DEFERRED_WRITES = 16;
 } // namespace limits
 

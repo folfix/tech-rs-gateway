@@ -129,8 +129,17 @@ struct ControllerPeer {
         assert(service.snapshot(now).poll_age_ms.has_value());
     }
 
+    static bool write_announcement(const Bytes& data) {
+        return data.size() == 8 && tech_rs_gateway::word(&data[4]) == 0x49;
+    }
+
     std::string dispatch_write() {
         const Bytes read_announcement{1, 1, 0, 0, 0, 0x50, 0, 4};
+
+        // A write that was waiting is announced as soon as the previous readback has arrived.
+        if (write_announcement(last_data())) {
+            return announced_write();
+        }
 
         if (last_data() == read_announcement) {
             ready();
@@ -146,8 +155,12 @@ struct ControllerPeer {
             idle();
         }
 
+        return announced_write();
+    }
+
+    std::string announced_write() {
         const auto announce = last_data();
-        assert(announce.size() == 8 && tech_rs_gateway::word(&announce[4]) == 0x49);
+        assert(write_announcement(announce));
         const auto size = tech_rs_gateway::word(&announce[6]);
         ready();
         auto data = last_data();

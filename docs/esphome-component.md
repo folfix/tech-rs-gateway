@@ -53,7 +53,10 @@ changes, mode changes, controller type mismatches and anything it cannot decode.
   value (`Write … waits for the write in progress`). A waiting value the controller already
   has is skipped, and one that could not start within 150 s is dropped with a warning. An
   i-3+ confirms a menu (MI) change only after a description in progress ends, which can
-  take minutes; the readback timeout is 120 s.
+  take minutes; the readback timeout is 120 s. L-8 zone changes queue the same way: when
+  several zones are changed at once, each zone keeps its newest target (and its newest on/off
+  change) and they are written one after another, about 5 s each
+  (`Write zone 2 constant 21.5 C waits for the zone write in progress`).
 - **"Dump action log" button**: writes the retained actions to the ESP log.
 - **ESP log tags:** `tech.session`, `tech.meta` (registration, DHCP, metadata), `tech.write`
   and `tech.unknown`. `tech.frame` at DEBUG logs the raw bytes received from the controller
@@ -111,7 +114,10 @@ the L-8 mode as a preset) plus optional sensors for the room regulator's battery
 and for the minutes left in a time-limited mode. Changing the target or the preset sends the same zone mode record write as the eModul app:
 constant, time limit (`time_limit`, default 120 minutes) or local schedule. A new target is
 always constant: it replaces a running time limit or schedule, also one set on the controller or
-a room regulator. The thermostat's off and heat modes switch the zone off and on. `language: pl` gives Polish
+a room regulator. The thermostat's off and heat modes switch the zone off and on. The L-8 takes
+one zone write at a time; changes to other zones made meanwhile wait and follow in order, so
+setting every zone of a flat at once from a dashboard reaches the controller. Until a waiting
+change is confirmed, the climate shows what the controller reports. `language: pl` gives Polish
 default names to generated entities.
 
 ## Diagnostics and board sizing
