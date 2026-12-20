@@ -183,7 +183,7 @@ class ZoneClimate : public climate::Climate, public Binding {
     /**
      * @brief Sets the optional battery sensor of the zone's room regulator.
      * @param sensor Sensor owned by the application.
-     * @note Unknown while the zone reports no reading from the regulator (state -2).
+     * @note Unknown while the problem sensor would be on: the L-8 then keeps a stale report.
      */
     void set_battery_sensor(sensor::Sensor* sensor) {
         battery_ = sensor;
@@ -192,7 +192,7 @@ class ZoneClimate : public climate::Climate, public Binding {
     /**
      * @brief Sets the optional signal-strength sensor of the zone's room regulator.
      * @param sensor Sensor owned by the application.
-     * @note Unknown while the zone reports no reading from the regulator (state -2).
+     * @note Unknown while the problem sensor would be on: the L-8 then keeps a stale report.
      */
     void set_signal_sensor(sensor::Sensor* sensor) {
         signal_ = sensor;
@@ -210,7 +210,7 @@ class ZoneClimate : public climate::Climate, public Binding {
      * @brief Sets the optional problem sensor of the zone's room regulator.
      * @param sensor Binary sensor owned by the application.
      * @note On while the zone state is neither 0 (no alarm) nor -1 (off): -2 means no reading
-     * from the regulator, other values are alarms not decoded yet.
+     * from the regulator; -3 was seen on the same regulator and other values are not decoded yet.
      */
     void set_problem_sensor(binary_sensor::BinarySensor* sensor) {
         problem_ = sensor;
