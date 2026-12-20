@@ -183,6 +183,7 @@ class ZoneClimate : public climate::Climate, public Binding {
     /**
      * @brief Sets the optional battery sensor of the zone's room regulator.
      * @param sensor Sensor owned by the application.
+     * @note Unknown while the zone reports no reading from the regulator (state -2).
      */
     void set_battery_sensor(sensor::Sensor* sensor) {
         battery_ = sensor;
@@ -191,6 +192,7 @@ class ZoneClimate : public climate::Climate, public Binding {
     /**
      * @brief Sets the optional signal-strength sensor of the zone's room regulator.
      * @param sensor Sensor owned by the application.
+     * @note Unknown while the zone reports no reading from the regulator (state -2).
      */
     void set_signal_sensor(sensor::Sensor* sensor) {
         signal_ = sensor;
@@ -202,6 +204,16 @@ class ZoneClimate : public climate::Climate, public Binding {
      */
     void set_minutes_sensor(sensor::Sensor* sensor) {
         minutes_ = sensor;
+    }
+
+    /**
+     * @brief Sets the optional problem sensor of the zone's room regulator.
+     * @param sensor Binary sensor owned by the application.
+     * @note On while the zone state is neither 0 (no alarm) nor -1 (off): -2 means no reading
+     * from the regulator, other values are alarms not decoded yet.
+     */
+    void set_problem_sensor(binary_sensor::BinarySensor* sensor) {
+        problem_ = sensor;
     }
 
     void refresh(TechRsHub* hub, uint32_t now, bool online) override;
@@ -219,6 +231,7 @@ class ZoneClimate : public climate::Climate, public Binding {
     sensor::Sensor* battery_ = nullptr;
     sensor::Sensor* signal_ = nullptr;
     sensor::Sensor* minutes_ = nullptr;
+    binary_sensor::BinarySensor* problem_ = nullptr;
     std::string last_raw_;
     bool last_online_ = false;
 };

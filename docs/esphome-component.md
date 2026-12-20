@@ -111,7 +111,12 @@ tech_rs:
 
 Each listed zone becomes a `climate` entity (current and target temperature, heating or idle,
 the L-8 mode as a preset) plus optional sensors for the room regulator's battery and signal
-and for the minutes left in a time-limited mode. Changing the target or the preset sends the same zone mode record write as the eModul app:
+and for the minutes left in a time-limited mode. While the L-8 has no reading from a zone's
+regulator (zone state −2) it keeps the regulator's last battery and signal report; the gateway
+then shows both as unknown, like the temperature. A diagnostic `problem` binary sensor
+("regulator problem") is on while the zone state is neither 0 (no alarm) nor −1 (off): no reading
+from the regulator, or an alarm state not decoded yet. Like the sensors, it can be renamed or
+turned off with `problem: false`. Changing the target or the preset sends the same zone mode record write as the eModul app:
 constant, time limit (`time_limit`, default 120 minutes) or local schedule. A new target is
 always constant: it replaces a running time limit or schedule, also one set on the controller or
 a room regulator. The thermostat's off and heat modes switch the zone off and on. The L-8 takes

@@ -11,6 +11,7 @@ import esphome.codegen as cg
 # Aliases: the platform files of this package (sensor.py, select.py, …) would otherwise replace
 # these names on the package once ESPHome imports them.
 from esphome.components import (
+    binary_sensor as esp_binary_sensor,
     button,
     climate as esp_climate,
     select as esp_select,
@@ -23,6 +24,7 @@ from esphome.const import (
     CONF_ID,
     CONF_NAME,
     DEVICE_CLASS_BATTERY,
+    DEVICE_CLASS_PROBLEM,
     ENTITY_CATEGORY_CONFIG,
     ENTITY_CATEGORY_DIAGNOSTIC,
     STATE_CLASS_MEASUREMENT,
@@ -78,6 +80,7 @@ CONF_TIME_LIMIT = "time_limit"
 CONF_BATTERY = "battery"
 CONF_SIGNAL = "signal"
 CONF_MINUTES = "minutes"
+CONF_PROBLEM = "problem"
 
 # Expected start of the controller name in its version tile.
 CONTROLLERS = {"i3": "i-3", "l8": "L-8"}
@@ -91,6 +94,7 @@ LABELS = {
         CONF_BATTERY: "battery",
         CONF_SIGNAL: "signal",
         CONF_MINUTES: "time left",
+        CONF_PROBLEM: "regulator problem",
         "presets": ["Constant", "Time limit", "Schedule"],
     },
     "pl": {
@@ -100,6 +104,7 @@ LABELS = {
         CONF_BATTERY: "bateria",
         CONF_SIGNAL: "sygnał",
         CONF_MINUTES: "pozostały czas",
+        CONF_PROBLEM: "problem z regulatorem",
         "presets": ["Stała", "Czasowa", "Harmonogram"],
     },
 }
@@ -238,10 +243,16 @@ MINUTES_SCHEMA = esp_sensor.sensor_schema(
     accuracy_decimals=0,
     state_class=STATE_CLASS_MEASUREMENT,
 )
+# On while the room regulator is not heard (zone state -2) or reports an alarm state.
+PROBLEM_SCHEMA = esp_binary_sensor.binary_sensor_schema(
+    device_class=DEVICE_CLASS_PROBLEM,
+    entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+)
 ZONE_SENSORS = {
     CONF_BATTERY: BATTERY_SCHEMA,
     CONF_SIGNAL: SIGNAL_SCHEMA,
     CONF_MINUTES: MINUTES_SCHEMA,
+    CONF_PROBLEM: PROBLEM_SCHEMA,
 }
 
 ZONE_SCHEMA = esp_climate.climate_schema(ZoneClimate).extend(
@@ -414,4 +425,7 @@ async def to_code(config):
         ):
             if zone[key]:
                 cg.add(setter(await esp_sensor.new_sensor(zone[key])))
+        if zone[CONF_PROBLEM]:
+            problem = await esp_binary_sensor.new_binary_sensor(zone[CONF_PROBLEM])
+            cg.add(climate_var.set_problem_sensor(problem))
         cg.add(var.add_binding(climate_var))

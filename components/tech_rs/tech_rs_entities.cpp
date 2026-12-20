@@ -300,12 +300,23 @@ void ZoneClimate::refresh(TechRsHub* hub, uint32_t now, bool online) {
 
     publish_state();
 
+    // Without a reading from the room regulator the L-8 keeps its last battery and signal report
+    // (1 % and 65 % on a regulator whose battery had run out); show them as unknown, as the
+    // temperature is, until the regulator is heard again.
+    const int state = integer_field(*zone, zone_field::STATE);
+    const bool heard = state != zone_type::STATE_NO_READING;
+
     if (battery_) {
-        battery_->publish_state(percent(integer_field(*zone, zone_field::BATTERY)));
+        battery_->publish_state(heard ? percent(integer_field(*zone, zone_field::BATTERY)) : NAN);
     }
 
     if (signal_) {
-        signal_->publish_state(percent(integer_field(*zone, zone_field::SIGNAL)));
+        signal_->publish_state(heard ? percent(integer_field(*zone, zone_field::SIGNAL)) : NAN);
+    }
+
+    if (problem_) {
+        problem_->publish_state(state != zone_type::STATE_NO_ALARM &&
+                                state != zone_type::STATE_OFF);
     }
 
     if (minutes_) {
