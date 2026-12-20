@@ -33,6 +33,13 @@ void audit() {
 
     audit.inspect("<LISTWY|1.0.0|0|98,0,108,1,0,0,2^526|100,120,102,1,6100,240,-1>", events);
     assert(events.empty());
+
+    // State -2: no reading from the room regulator (seen with a flat R-8b battery).
+    audit.inspect("<LISTWY|1.0.0|1|121,99,101,1,-2000,216,0,-2,65,1,0,1,0>", events);
+    assert(events.empty());
+    audit.inspect("<LISTWY|1.0.0|1|121,99,101,1,-2000,216,0,-3,65,1,0,1,0>", events);
+    assert(events.size() == 1 && events[0].message == "Unknown zone state -3");
+    events.clear();
     audit.inspect("<LISTWY|1.0.0|0|97,0,109,0,0,526>", events);
     assert(events.size() == 1 && events[0].level == GatewayEvent::Level::Unknown);
     assert(events[0].message == "Unknown zone record type 109");

@@ -104,6 +104,11 @@ constexpr int MODE_CONSTANT = 3;
 constexpr int MODE_TIME_LIMITED = 4;
 constexpr int NO_TIME_LIMIT = 6100;
 constexpr int NO_SENSOR = -2000;
+/// Zone states in field `STATE` of a zone record (type 101).
+constexpr int STATE_NO_ALARM = 0;
+constexpr int STATE_OFF = -1;
+/// Seen on a zone whose R-8b reported 1 % battery and no temperature; the zone kept its mode.
+constexpr int STATE_NO_READING = -2;
 } // namespace zone_type
 
 namespace timing {

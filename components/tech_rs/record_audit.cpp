@@ -251,8 +251,9 @@ void RecordAudit::check_zone(const std::vector<std::string>& fields, const std::
 
     int value;
 
-    if (type == zone_type::ZONE && to_int(fields[zone_field::STATE], value) && value != 0 &&
-        value != -1) {
+    if (type == zone_type::ZONE && to_int(fields[zone_field::STATE], value) &&
+        value != zone_type::STATE_NO_ALARM && value != zone_type::STATE_OFF &&
+        value != zone_type::STATE_NO_READING) {
         report(events, "LISTWY:state:" + fields[zone_field::STATE],
                "Unknown zone state " + fields[zone_field::STATE], record);
     }

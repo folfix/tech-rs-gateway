@@ -278,8 +278,9 @@ void ZoneClimate::refresh(TechRsHub* hub, uint32_t now, bool online) {
     target_temperature = tenths(integer_field(*zone, zone_field::TARGET));
     action = integer_field(*zone, zone_field::RELAY) == 1 ? climate::CLIMATE_ACTION_HEATING
                                                           : climate::CLIMATE_ACTION_IDLE;
-    this->mode = integer_field(*zone, zone_field::STATE) == -1 ? climate::CLIMATE_MODE_OFF
-                                                               : climate::CLIMATE_MODE_HEAT;
+    this->mode = integer_field(*zone, zone_field::STATE) == zone_type::STATE_OFF
+                     ? climate::CLIMATE_MODE_OFF
+                     : climate::CLIMATE_MODE_HEAT;
     int minutes = MISSING;
 
     if (mode_record) {
