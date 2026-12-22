@@ -47,20 +47,20 @@ int main() {
     assert(service.reconnect_due(peer.now, 100000));
     assert(!service.reconnect_reason().empty());
 
-    // A controller that sends nothing gets four kinds of greeting in turn.
+    // A controller that sends nothing gets a line release, ones and a data burst in turn.
     ControllerService silent;
     silent.restart(1000);
     assert(!silent.reconnect_due(1000 + timing::SESSION_TIMEOUT_MS, 100000));
     assert(silent.reconnect_due(1001 + timing::SESSION_TIMEOUT_MS, 100000));
     assert(silent.controller_silent());
-    const auto first_hello = silent.next_greeting();
-    assert(first_hello.frame ==
-           Bytes({0x02, 0x26, 0xff, 0xf4, 0x17, 0x88, 0x00, 0x00, 0x02, 0x18, 0x5d, 0x9f}));
-    assert(silent.next_greeting().frame ==
-           Bytes({0x02, 0x26, 0xff, 0xf4, 0x17, 0x88, 0x01, 0x01, 0x02, 0x18, 0x55, 0xce}));
-    assert(silent.next_greeting().frame != first_hello.frame);
-    assert(silent.next_greeting().frame == Bytes(16, 0));
-    assert(silent.next_greeting().frame == first_hello.frame);
+    const auto release = silent.next_greeting();
+    assert(release.data.empty());
+    assert(release.release_ms > 0 && release.release_ms < timing::SESSION_TIMEOUT_MS);
+    assert(silent.next_greeting().data == Bytes(64, 0xff));
+    const auto burst = silent.next_greeting();
+    assert(burst.data == encode_bootstrap(protocol::INTERNET_ADDRESS, protocol::ANNOUNCE));
+    assert(burst.repeat_ms > 0 && burst.repeat_ms < timing::SESSION_TIMEOUT_MS);
+    assert(silent.next_greeting().release_ms == release.release_ms);
 
     // After a recovery exchange the i-3+ may answer an announcement with route 0202 FFFF; the
     // module announces again, as the ST-507 does, instead of waiting for a ready route.

@@ -271,6 +271,9 @@ class TechRsHub : public Component {
     ESPPreferenceObject mode_preference_;
     uint32_t last_service_ = 0, last_reconnect_ = 0, last_refresh_ = 0, last_diagnostics_ = 0;
     uint32_t last_flush_ = 0;
+    InternetSession::Greeting greeting_{};
+    uint32_t greeting_started_ = 0;
+    bool greeting_active_ = false;
     uint32_t last_revision_ = 0, unknown_count_ = 0;
     bool last_online_ = false;
     std::string last_status_;
@@ -284,6 +287,9 @@ class TechRsHub : public Component {
      */
     bool send_event(const Action& action);
     void reconnect(uint32_t now);
+    void start_greeting(uint32_t now);
+    void run_greeting(uint32_t now);
+    void stop_greeting();
     void publish_diagnostics(uint32_t now);
 };
 } // namespace esphome::tech_rs

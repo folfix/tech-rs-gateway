@@ -114,6 +114,8 @@ constexpr int STATE_NO_READING = -2;
 namespace timing {
 constexpr uint32_t FRAME_GAP_MS = 300;
 constexpr uint32_t SESSION_TIMEOUT_MS = 15000;
+constexpr uint32_t GREETING_RELEASE_MS = 5000;
+constexpr uint32_t GREETING_BURST_MS = 3000;
 constexpr uint32_t INITIALIZATION_TIMEOUT_MS = 90000;
 constexpr uint32_t POLL_INTERVAL_MS = 10000;
 constexpr uint32_t POLL_FRESH_MS = 30000;

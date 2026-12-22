@@ -85,14 +85,18 @@ Every complete frame in the captures had a valid CRC. The decoded transfers are 
      on this controller has about 470 items. MI changes made during the dump are
      reported only after it finishes; MU and SU changes arrive within 4.5–9 s.
 10. **Silence after a shared power-up (2026-12-22).** When the i-3+ and a gateway powered
-    from its RJ12 socket start together, the gateway received no byte at all for hours.
-    A soft reboot of the ESP did not help. Cutting the gateway's power while the controller
-    runs (unplugging the cable, or restarting the module from the controller menu) did:
-    the controller started a session within 6 s. Whether the controller stays silent or
-    the gateway's RS-232 receiver is stuck is not known yet; no capture shows an i-3+
-    powering up with a module attached. As an experiment, the gateway now sends a greeting
-    after each no-frame timeout, cycling through the bootstrap request that an ST-507 echoed
-    on an L-8, the module's bootstrap answer, its recovery answer and a burst of zero bytes.
+    from its RJ12 socket start together, the gateway receives no byte at all for hours.
+    A soft reboot of the ESP does not help, and neither do unsolicited bootstrap or recovery
+    frames or a burst of zero bytes. Unplugging the cable while the controller runs does:
+    the controller starts a session within 6 s.
+11. **Idle level of the module's line.** The ST-507 drives the controller's RX line only
+    during a frame: about 1.4 ms at the mark level, the bytes, then a release. In between the
+    line rests at the space level (about +6.7 V), the same as with no module plugged in. A
+    MAX3232 holds it at the mark level all the time. In the capture of an L-8 powered up with
+    its ST-507 attached, the module's line stays at the space level for the whole 11.8 s of the
+    controller's start, and the bootstrap request follows. No capture shows an i-3+ powering up
+    with a module attached. As an experiment, the gateway releases the line for 5 s after a
+    no-frame timeout, then tries a burst of ones and 3 s of continuous frames.
 
 ### The gateway as the module
 

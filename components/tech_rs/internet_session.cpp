@@ -112,18 +112,13 @@ void InternetSession::stop(const char* reason) {
 }
 
 InternetSession::Greeting InternetSession::greeting(unsigned attempt) {
-    switch (attempt % 4) {
+    switch (attempt % 3) {
     case 0:
-        // The ST-507 on an L-8 answered the controller's bootstrap request with the same
-        // bytes (tests/fixtures/l8/recording-1.frames, 35.88 s).
-        return {encode_bootstrap(protocol::INTERNET_ADDRESS, 0), "bootstrap request"};
+        return {"line release", {}, 0, timing::GREETING_RELEASE_MS};
     case 1:
-        return {bootstrap_answer(), "bootstrap answer"};
-    case 2:
-        return {recovery_answer(), "recovery answer"};
+        return {"ones", Bytes(64, 0xff), 0, 0};
     default:
-        // Line activity without a frame, in case the controller waits for any signal.
-        return {Bytes(16, 0), "zero burst"};
+        return {"data burst", bootstrap_answer(), timing::GREETING_BURST_MS, 0};
     }
 }
 
