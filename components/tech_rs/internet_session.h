@@ -142,7 +142,8 @@ class InternetSession {
     }
 
   private:
-    enum class InitStep { Preamble, EndPreamble, Announce, Metadata, EndMetadata, Idle };
+    /// Steps in order; Startup is needed only when no recovery answer announced the transfer.
+    enum class InitStep { Startup, Preamble, EndPreamble, Announce, Metadata, EndMetadata, Idle };
     enum class ReadStep { Idle, AwaitingReady, AwaitingAcknowledgment };
 
     struct ReceiveResult {
@@ -181,6 +182,11 @@ class InternetSession {
     std::deque<Outgoing> pending_;
     std::string text_;
     Bytes metadata_;
+
+    /// True until the controller has moved the initialization past its first frames.
+    bool waiting_for_controller() const {
+        return init_step_ == InitStep::Startup || init_step_ == InitStep::Preamble;
+    }
 
     void respond(const tech_rs_gateway::Frame& frame, uint32_t now, const Sender& send,
                  const Logger& log);

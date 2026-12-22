@@ -86,6 +86,25 @@ the connected controller; unused grey/brown wires may still lead to electrically
 connected socket contacts. Model-specific documentation is linked from
 [compatibility](compatibility.md).
 
+## Converter supply
+
+A gateway fed from the controller's RJ12 supply powers up together with the controller, which
+holds its TX line at about +6.7 V for its whole start-up (11.8 s on an L-8, 13 s on an i-3+). On
+an i-3+ gateway (2026-12-22) the MAX3232 then passed the controller's first request at best, and
+within minutes nothing at all reached the ESP32. Restarting the ESP32 did not help; removing the
+converter's power did. The ST-507 has a supply of its own and does not have this problem.
+
+The cure is to feed the converter's VCC from a free GPIO instead of the 3.3 V rail, and to switch
+it on once the controller has started. The i-3+ gateway uses GPIO6 of a LOLIN S3 with this
+configuration: off for 20 s after a power-up, and off for 5 s after 40 s without a session. TX is
+held low and the pull-up on RX is off meanwhile, so that they do not feed the converter through
+its inputs. Two shared start-ups then connected 6 s and 22 s after the start of the ESP32.
+
+- Disconnect the converter's VCC from the 3.3 V rail first; the pin must drive it alone.
+- `id(uart).set_tx_break()` needs an ESPHome version that has `uart.request_tx_break()`.
+
+Whether an L-8 gateway needs the same change has not been tested.
+
 ## Reference perfboard layout
 
 ![Component-side assembly sketch](images/reference-assembly.svg)

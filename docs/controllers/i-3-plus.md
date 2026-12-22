@@ -85,6 +85,23 @@ Every complete frame in the captures had a valid CRC. The decoded transfers are 
      on this controller has about 470 items. MI changes made during the dump are
      reported only after it finishes; MU and SU changes arrive within 4.5–9 s.
 
+10. **Power-up with a module attached.** An L-8 holds its TX line at the space level for
+    11.8 s after power-up, then sends the bootstrap request `1788 0000` 50 ms later; its ST-507
+    returns the same frame within 2 ms. An i-3+ does the same after 13.0 s and repeats the
+    request every 3.0 s until it is answered. Its ST-507, which has a supply of its own,
+    connects at once whether it was running already or is switched on together with the
+    controller (captures of 2026-12-22). A module never speaks first.
+
+    Until 2026-12-22 the gateway answered `1788 0101`, sent its startup data without announcing
+    the transfer (`0101 0000 0001 0001`), and opened its session only after Wi-Fi had
+    connected. All three are fixed; a replay of the L-8 capture is a host test. A gateway fed
+    from the controller's own RJ12 supply also needs its MAX3232 switched on only after the
+    controller's start-up, see [converter supply](../hardware.md#converter-supply).
+11. **Idle level of the module's line.** The ST-507 drives the controller's RX line only during
+    a frame, after 1.4 ms at the mark level, and otherwise leaves it at the space level, as with
+    no module. A MAX3232 holds it at the mark level all the time, and the controller accepts
+    both.
+
 ### The gateway as the module
 
 On 2026-12-03 the gateway replaced the ST-507 on the i-3+ right after the ST-507 was

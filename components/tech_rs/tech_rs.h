@@ -200,7 +200,9 @@ class TechRsHub : public Component {
     void dump_config() override;
 
     float get_setup_priority() const override {
-        return setup_priority::AFTER_WIFI;
+        // Before Wi-Fi, so that a controller powering up together with the gateway gets an answer
+        // to its first requests.
+        return setup_priority::DATA;
     }
 
     /**
@@ -273,6 +275,8 @@ class TechRsHub : public Component {
     uint32_t last_flush_ = 0;
     uint32_t last_revision_ = 0, unknown_count_ = 0;
     bool last_online_ = false;
+    bool network_known_ = false;
+    std::vector<std::string> start_trace_;
     std::string last_status_;
 
     void apply_mode(size_t index, bool save);
@@ -284,6 +288,12 @@ class TechRsHub : public Component {
      */
     bool send_event(const Action& action);
     void reconnect(uint32_t now);
+    /// Writes one module frame to the controller and logs it.
+    void transmit(const tech_rs_gateway::Bytes& bytes);
+    /// Hands the module's MAC and current network settings to the session; zeros before Wi-Fi.
+    void update_network();
+    /// Keeps the first frames after the gateway's start for dump_config().
+    void trace_start(const char* direction, const tech_rs_gateway::Bytes& bytes);
     void publish_diagnostics(uint32_t now);
 };
 } // namespace esphome::tech_rs

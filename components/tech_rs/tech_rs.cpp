@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "tech_rs.h"
 #ifdef USE_TECH_RS
+#include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_system.h"
 #include "esp_wifi.h"
@@ -23,6 +24,8 @@ constexpr size_t READ_CHUNK = 256;
 constexpr size_t STATE_TEXT_BYTES = 250;
 constexpr size_t EVENT_DETAIL_BYTES = 1000;
 constexpr uint32_t EVENT_RETRY_INTERVAL_MS = 1000;
+constexpr size_t START_TRACE_LINES = 40;
+constexpr size_t START_TRACE_BYTES = 40;
 
 #if defined(USE_API) && defined(USE_API_HOMEASSISTANT_SERVICES)
 // ESPHome 2026.11 and later report per connection whether it subscribed to actions, so a log
@@ -143,6 +146,10 @@ void TechRsHub::setup() {
     }
 
     apply_mode(saved, false);
+
+    if (service_.reconnect_due(millis(), esp_get_free_heap_size())) {
+        reconnect(millis());
+    }
 }
 
 void TechRsHub::apply_mode(size_t index, bool save) {
@@ -204,6 +211,7 @@ void TechRsHub::loop() {
         // Raw bytes as they arrive (tag tech.frame); set it to INFO in YAML to silence them.
         ESP_LOGD("tech.frame", "RX controller %s",
                  tech_rs_gateway::hex(bytes, bytes.size()).c_str());
+        trace_start("RX", bytes);
 
         if (service_.mode() == ControllerService::Mode::Listen) {
             service_.observe(Direction::Controller, bytes, now);
@@ -211,9 +219,7 @@ void TechRsHub::loop() {
             service_.receive(
                 bytes, now,
                 [this](const tech_rs_gateway::Bytes& out) {
-                    ESP_LOGD("tech.frame", "TX module %s",
-                             tech_rs_gateway::hex(out, out.size()).c_str());
-                    controller_uart_->write_array(out.data(), out.size());
+                    transmit(out);
                 },
                 [this](const char* status) {
                     // Session decisions are rare and explain restarts, so every one is logged.
@@ -233,12 +239,18 @@ void TechRsHub::loop() {
         service_.tick(now);
     }
 
+    const bool connected = wifi::global_wifi_component->is_connected();
+
+    if (connected != network_known_) {
+        network_known_ = connected;
+        update_network();
+    }
+
     if (service_.mode() != ControllerService::Mode::Listen &&
         now - last_reconnect_ >= tech_rs_gateway::timing::RECONNECT_INTERVAL_MS) {
         last_reconnect_ = now;
 
-        if (wifi::global_wifi_component->is_connected() &&
-            service_.reconnect_due(now, esp_get_free_heap_size())) {
+        if (service_.reconnect_due(now, esp_get_free_heap_size())) {
             reconnect(now);
         }
     }
@@ -407,15 +419,29 @@ void TechRsHub::dump_actions() {
 void TechRsHub::reconnect(uint32_t now) {
     on_event({GatewayEvent::Level::Info, "session",
               "Starting a new module session: " + service_.reconnect_reason()});
+    update_network();
+    service_.restart(now);
+    ESP_LOGI("tech.session", "Starting Internet-module session");
+}
+
+void TechRsHub::transmit(const tech_rs_gateway::Bytes& bytes) {
+    ESP_LOGD("tech.frame", "TX module %s", tech_rs_gateway::hex(bytes, bytes.size()).c_str());
+    controller_uart_->write_array(bytes.data(), bytes.size());
+    trace_start("TX", bytes);
+}
+
+void TechRsHub::update_network() {
     auto* netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_netif_ip_info_t info{};
     esp_netif_dns_info_t dns{};
     uint8_t mac[6]{};
+    uint32_t dns_address = 0;
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
 
-    if (!netif || esp_netif_get_ip_info(netif, &info) != ESP_OK ||
-        esp_netif_get_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns) != ESP_OK ||
-        dns.ip.type != ESP_IPADDR_TYPE_V4 || esp_wifi_get_mac(WIFI_IF_STA, mac) != ESP_OK) {
-        return;
+    if (netif && esp_netif_get_ip_info(netif, &info) == ESP_OK &&
+        esp_netif_get_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK &&
+        dns.ip.type == ESP_IPADDR_TYPE_V4) {
+        dns_address = dns.ip.u_addr.ip4.addr;
     }
 
     const auto octets = [](uint32_t value) {
@@ -424,9 +450,14 @@ void TechRsHub::reconnect(uint32_t now) {
     };
     service_.configure_network(tech_rs_gateway::Bytes(mac, mac + 6), octets(info.ip.addr),
                                octets(info.netmask.addr), octets(info.gw.addr),
-                               octets(dns.ip.u_addr.ip4.addr));
-    service_.restart(now);
-    ESP_LOGI("tech.session", "Starting Internet-module session");
+                               octets(dns_address));
+}
+
+void TechRsHub::trace_start(const char* direction, const tech_rs_gateway::Bytes& bytes) {
+    if (start_trace_.size() < START_TRACE_LINES) {
+        start_trace_.push_back("+" + std::to_string(millis()) + " ms " + direction + " " +
+                               tech_rs_gateway::hex(bytes, START_TRACE_BYTES));
+    }
 }
 
 void TechRsHub::dump_config() {
@@ -436,6 +467,11 @@ void TechRsHub::dump_config() {
     ESP_LOGCONFIG("tech_rs", "  Monitor UART: %s", monitor_uart_ ? "yes" : "no");
     ESP_LOGCONFIG("tech_rs", "  Poll interval: %u ms", unsigned(poll_interval_));
     ESP_LOGCONFIG("tech_rs", "  Entities: %u", unsigned(bindings_.size()));
+    ESP_LOGCONFIG("tech_rs", "  First frames after the start:");
+
+    for (const auto& line : start_trace_) {
+        ESP_LOGCONFIG("tech_rs", "    %s", line.c_str());
+    }
 }
 } // namespace esphome::tech_rs
 #endif

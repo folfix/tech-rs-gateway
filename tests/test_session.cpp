@@ -1,9 +1,55 @@
 // SPDX-License-Identifier: MIT
 #include "support/controller_peer.h"
+#include <fstream>
 #include <iostream>
+#include <sstream>
 using namespace tech_rs_gateway;
 
+/** Feeds a recorded L-8 power-up and expects the first answers of its ST-507, byte for byte. */
+static void replay_power_up() {
+    std::ifstream file(std::string(__FILE__).substr(0, std::string(__FILE__).find_last_of("/\\")) +
+                       "/fixtures/l8/recording-1.frames");
+    ControllerService service;
+    ControllerPeer peer(service);
+    service.configure_network({2, 0, 0, 0, 0, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0},
+                              {0, 0, 0, 0});
+    service.restart(peer.now);
+    // What the end of the controller's start-up leaves on the line (i-3+, 2026-12-22).
+    peer.bytes({0, 0});
+    std::string line;
+    size_t answers = 0;
+
+    while (answers < 6 && std::getline(file, line)) {
+        std::istringstream fields(line);
+        std::string time, direction, text;
+        fields >> time >> direction >> text;
+        Bytes packet;
+
+        for (size_t i = 0; i + 1 < text.size(); i += 2) {
+            packet.push_back(uint8_t(std::stoi(text.substr(i, 2), nullptr, 16)));
+        }
+
+        if (direction == "C") {
+            peer.bytes(packet);
+        } else if (direction == "M") {
+            assert(peer.transmitted.size() == answers + 1);
+
+            if (answers < 5) {
+                assert(peer.transmitted.back() == packet);
+            } else {
+                // The sixth answer is the metadata: same length, own identity.
+                assert(peer.transmitted.back().size() == packet.size());
+            }
+
+            ++answers;
+        }
+    }
+
+    assert(answers == 6);
+}
+
 int main() {
+    replay_power_up();
     ControllerService cold_service;
     ControllerPeer cold_peer(cold_service);
     cold_peer.initialize(true, true);
