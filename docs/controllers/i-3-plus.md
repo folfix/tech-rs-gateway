@@ -87,16 +87,20 @@ Every complete frame in the captures had a valid CRC. The decoded transfers are 
 
 10. **Power-up with a module attached.** An L-8 holds its TX line at the space level for
     11.8 s after power-up, then sends the bootstrap request `1788 0000` 50 ms later; its ST-507
-    returns the same frame within 2 ms. An i-3+ that shares its power-up with the gateway
-    holds the line until 12.7 s and then sends nothing, for hours, until the gateway's cable
-    is unplugged while the controller runs (2026-12-22). Differences from the ST-507:
-    - the gateway answered `1788 0101`, sent its startup data without announcing the transfer
-      (`0101 0000 0001 0001`), and opened its session only after Wi-Fi had connected; all
-      three are fixed and a replay of the L-8 capture is a host test;
-    - a MAX3232 holds the controller's RX line at the mark level all the time, while the ST-507
-      drives it only during a frame, after 1.4 ms at the mark level, and otherwise leaves it at
-      the space level, as with no module. The gateway now does the same while it is offline.
-      Releasing the line did not wake a controller that was already silent.
+    returns the same frame within 2 ms. An i-3+ does the same after 13.0 s and repeats the
+    request every 3.0 s until it is answered. Its ST-507, which has a supply of its own,
+    connects at once whether it was running already or is switched on together with the
+    controller (captures of 2026-12-22). A module never speaks first.
+
+    Until 2026-12-22 the gateway answered `1788 0101`, sent its startup data without announcing
+    the transfer (`0101 0000 0001 0001`), and opened its session only after Wi-Fi had
+    connected. All three are fixed; a replay of the L-8 capture is a host test. A gateway fed
+    from the controller's own RJ12 supply still does not receive the request after a shared
+    power-up. The cause is not known yet.
+11. **Idle level of the module's line.** The ST-507 drives the controller's RX line only during
+    a frame, after 1.4 ms at the mark level, and otherwise leaves it at the space level, as with
+    no module. A MAX3232 holds it at the mark level all the time, and the controller accepts
+    both.
 
 ### The gateway as the module
 
