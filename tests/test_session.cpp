@@ -1,9 +1,70 @@
 // SPDX-License-Identifier: MIT
 #include "support/controller_peer.h"
+#include <fstream>
 #include <iostream>
+#include <sstream>
 using namespace tech_rs_gateway;
 
+/** Feeds a recorded L-8 power-up and expects the first answers of its ST-507, byte for byte. */
+static void replay_power_up() {
+    std::ifstream file(std::string(__FILE__).substr(0, std::string(__FILE__).find_last_of("/\\")) +
+                       "/fixtures/l8/recording-1.frames");
+    ControllerService service;
+    ControllerPeer peer(service);
+    service.configure_network({2, 0, 0, 0, 0, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0},
+                              {0, 0, 0, 0});
+    service.restart(peer.now);
+    std::string line;
+    size_t answers = 0;
+
+    while (answers < 6 && std::getline(file, line)) {
+        std::istringstream fields(line);
+        std::string time, direction, text;
+        fields >> time >> direction >> text;
+        Bytes packet;
+
+        for (size_t i = 0; i + 1 < text.size(); i += 2) {
+            packet.push_back(uint8_t(std::stoi(text.substr(i, 2), nullptr, 16)));
+        }
+
+        if (direction == "C") {
+            peer.bytes(packet);
+        } else if (direction == "M") {
+            assert(peer.transmitted.size() == answers + 1);
+
+            if (answers < 5) {
+                assert(peer.transmitted.back() == packet);
+            } else {
+                // The sixth answer is the metadata: same length, own identity.
+                assert(peer.transmitted.back().size() == packet.size());
+            }
+
+            ++answers;
+        }
+    }
+
+    assert(answers == 6);
+}
+
+/** A controller that waits for a missed answer gets the two startup answers in turn. */
+static void late_answers() {
+    ControllerService service;
+    service.restart(1000);
+    assert(!service.reconnect_due(1000 + timing::SESSION_TIMEOUT_MS, 100000));
+    assert(!service.controller_silent());
+    assert(service.reconnect_due(1001 + timing::SESSION_TIMEOUT_MS, 100000));
+    assert(service.controller_silent());
+    assert(InternetSession::late_answer(0) == encode_bootstrap(protocol::INTERNET_ADDRESS, 0));
+    // The second answer in tests/fixtures/l8/recording-1.frames.
+    assert(InternetSession::late_answer(1) ==
+           Bytes({0x02, 0x26, 0xff, 0xf4, 0x17, 0x88, 0x00, 0x04, 0x02, 0x01,
+                  0xff, 0xff, 0x04, 0x00, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00,
+                  0x00, 0x01, 0x00, 0x01, 0x02, 0x18, 0x0a, 0x9c}));
+}
+
 int main() {
+    replay_power_up();
+    late_answers();
     ControllerService cold_service;
     ControllerPeer cold_peer(cold_service);
     cold_peer.initialize(true, true);
@@ -46,13 +107,6 @@ int main() {
     assert(!service.snapshot(peer.now).online);
     assert(service.reconnect_due(peer.now, 100000));
     assert(!service.reconnect_reason().empty());
-
-    // The hub releases the line when the controller itself is silent.
-    ControllerService silent;
-    silent.restart(1000);
-    assert(!silent.reconnect_due(1000 + timing::SESSION_TIMEOUT_MS, 100000));
-    assert(silent.reconnect_due(1001 + timing::SESSION_TIMEOUT_MS, 100000));
-    assert(silent.controller_silent());
 
     // After a recovery exchange the i-3+ may answer an announcement with route 0202 FFFF; the
     // module announces again, as the ST-507 does, instead of waiting for a ready route.

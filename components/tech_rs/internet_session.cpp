@@ -21,15 +21,10 @@ bool acknowledged(const Bytes& route, size_t length) {
            route[4] == 0xff && route[5] == 0xff;
 }
 
-// The module's answer to a bootstrap request.
+// The module's answer to the controller's bootstrap request: an ST-507 sends the same frame back
+// (L-8 power-up in tests/fixtures/l8/recording-1.frames).
 Bytes bootstrap_answer() {
-    return encode_bootstrap(protocol::INTERNET_ADDRESS, protocol::ANNOUNCE);
-}
-
-// The module's answer to a recovery frame.
-Bytes recovery_answer() {
-    return encode(protocol::INTERNET_ADDRESS,
-                  {{protocol::CONTROLLER_TAG, {1, 1, 0, 0, 0, 1, 0, 1}}});
+    return encode_bootstrap(protocol::INTERNET_ADDRESS, 0);
 }
 
 Bytes announcement(uint16_t type, size_t length) {
@@ -109,6 +104,16 @@ void InternetSession::stop(const char* reason) {
     active_ = false;
     transfer_ = TransferState::Idle;
     pending_.clear();
+}
+
+InternetSession::Bytes InternetSession::late_answer(unsigned attempt) {
+    if (attempt % 2 == 0) {
+        return bootstrap_answer();
+    }
+
+    return encode(protocol::INTERNET_ADDRESS,
+                  {{protocol::MODULE_TAG, {2, 1, 0xff, 0xff}},
+                   {protocol::CONTROLLER_TAG, announcement(protocol::STARTUP_TRANSFER, 1)}});
 }
 
 InternetSession::Snapshot InternetSession::snapshot() const {
@@ -345,6 +350,9 @@ InternetSession::ReceiveResult InternetSession::receive(uint16_t opcode, const B
 
 InternetSession::Bytes InternetSession::initialization_message() {
     switch (init_step_) {
+    case InitStep::Startup:
+        init_step_ = InitStep::Preamble;
+        return announcement(protocol::STARTUP_TRANSFER, 1);
     case InitStep::Preamble:
         init_step_ = InitStep::EndPreamble;
         return {3, 1, 0};
@@ -470,7 +478,9 @@ InternetSession::Bytes InternetSession::next_message(const Bytes& route,
                                                      const ReceiveResult& received, uint32_t now) {
     const bool binary_incoming = incoming_open_ && incoming_type_ == protocol::BINARY_TRANSFER;
 
-    if (receiving_ || text_open_ || binary_incoming || received.complete) {
+    // During the initialization an ST-507 goes on with its own transfer in the same frame that
+    // acknowledges the end of the controller's.
+    if (receiving_ || text_open_ || binary_incoming || (received.complete && initialized_)) {
         return {3, 2};
     }
 
@@ -496,7 +506,7 @@ InternetSession::Bytes InternetSession::next_message(const Bytes& route,
 void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& send,
                               const Logger& log) {
     if (frame.bootstrap) {
-        if (initialized_ || init_step_ != InitStep::Preamble) {
+        if (initialized_ || !waiting_for_controller()) {
             // The controller restarted without a local UART disconnect.
             start(now);
 
@@ -505,6 +515,7 @@ void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& se
             }
         }
 
+        init_step_ = InitStep::Startup;
         send(bootstrap_answer());
         return;
     }
@@ -527,7 +538,9 @@ void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& se
     }
 
     if (!route) {
-        send(frame.recovery ? recovery_answer() : bootstrap_answer());
+        send(frame.recovery ? encode(protocol::INTERNET_ADDRESS,
+                                     {{protocol::CONTROLLER_TAG, {1, 1, 0, 0, 0, 1, 0, 1}}})
+                            : encode_bootstrap(protocol::INTERNET_ADDRESS, protocol::ANNOUNCE));
         return;
     }
 
@@ -546,12 +559,18 @@ void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& se
         return;
     }
 
-    if (cold_start && (initialized_ || init_step_ != InitStep::Preamble)) {
+    if (cold_start && (initialized_ || !waiting_for_controller())) {
         start(now);
 
         if (callbacks_.restarted) {
             callbacks_.restarted();
         }
+    }
+
+    if (cold_start) {
+        // The answer to a recovery frame already announces the module's startup transfer. After a
+        // power-up nothing has, and the controller falls silent when the data comes unannounced.
+        init_step_ = InitStep::Startup;
     }
 
     if (data->size() < 2) {

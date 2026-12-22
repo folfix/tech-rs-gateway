@@ -200,7 +200,9 @@ class TechRsHub : public Component {
     void dump_config() override;
 
     float get_setup_priority() const override {
-        return setup_priority::AFTER_WIFI;
+        // Before Wi-Fi: a controller that powers up together with the gateway sends its bootstrap
+        // request about 12 s later and stays silent when nobody answers it.
+        return setup_priority::DATA;
     }
 
     /**
@@ -271,9 +273,11 @@ class TechRsHub : public Component {
     ESPPreferenceObject mode_preference_;
     uint32_t last_service_ = 0, last_reconnect_ = 0, last_refresh_ = 0, last_diagnostics_ = 0;
     uint32_t last_flush_ = 0;
-    bool line_released_ = false;
     uint32_t last_revision_ = 0, unknown_count_ = 0;
     bool last_online_ = false;
+    bool network_known_ = false;
+    unsigned late_answers_ = 0;
+    std::vector<std::string> start_trace_;
     std::string last_status_;
 
     void apply_mode(size_t index, bool save);
@@ -285,10 +289,12 @@ class TechRsHub : public Component {
      */
     bool send_event(const Action& action);
     void reconnect(uint32_t now);
-    /// Leaves the controller's RX line at the space level, as an ST-507 or an open socket does.
-    void release_line();
-    /// Drives the line again before a frame.
-    void take_line();
+    /// Writes one module frame to the controller and logs it.
+    void transmit(const tech_rs_gateway::Bytes& bytes);
+    /// Hands the module's MAC and current network settings to the session; zeros before Wi-Fi.
+    void update_network();
+    /// Keeps the first frames after the gateway's start for dump_config().
+    void trace_start(const char* direction, const tech_rs_gateway::Bytes& bytes);
     void publish_diagnostics(uint32_t now);
 };
 } // namespace esphome::tech_rs

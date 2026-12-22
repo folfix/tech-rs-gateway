@@ -96,10 +96,13 @@ struct ControllerPeer {
                 bytes({byte});
             }
 
-            assert(transmitted.back() == tech_rs_gateway::encode_bootstrap(0xfff4, 0x0101));
+            assert(transmitted.back() == tech_rs_gateway::encode_bootstrap(0xfff4, 0));
             idle();
         }
 
+        // Nothing has announced the module's startup transfer yet.
+        assert(last_data() == Bytes({1, 1, 0, 0, 0, 1, 0, 1}));
+        ready();
         assert(last_data() == Bytes({3, 1, 0}));
         idle();
         assert(last_data() == Bytes({3, 1}));

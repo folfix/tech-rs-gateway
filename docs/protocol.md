@@ -38,7 +38,14 @@ Controller request:
 02 26 FF F4 17 88 00 00 02 18 5D 9F
 ```
 
-Module response:
+Module response, as an ST-507 sent it when an L-8 powered up:
+
+```text
+02 26 FF F4 17 88 00 00 02 18 5D 9F
+```
+
+Until 2026-12-22 the gateway answered with the reset form instead. An i-3+ that powered up
+together with the gateway then stayed silent:
 
 ```text
 02 26 FF F4 17 88 01 01 02 18 55 CE

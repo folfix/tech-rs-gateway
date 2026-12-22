@@ -84,20 +84,16 @@ Every complete frame in the captures had a valid CRC. The decoded transfers are 
    - The first full MU/MI/SU dump after `INIT` takes several minutes, because MI
      on this controller has about 470 items. MI changes made during the dump are
      reported only after it finishes; MU and SU changes arrive within 4.5–9 s.
-10. **Silence after a shared power-up (2026-12-22).** When the i-3+ and a gateway powered
-    from its RJ12 socket start together, the gateway receives no byte at all for hours.
-    A soft reboot of the ESP does not help, and neither do unsolicited bootstrap or recovery
-    frames or a burst of zero bytes. Unplugging the cable while the controller runs does:
-    the controller starts a session within 6 s.
-11. **Idle level of the module's line.** The ST-507 drives the controller's RX line only
-    during a frame: about 1.4 ms at the mark level, the bytes, then a release. In between the
-    line rests at the space level (about +6.7 V), the same as with no module plugged in. A
-    MAX3232 holds it at the mark level all the time. In the capture of an L-8 powered up with
-    its ST-507 attached, the module's line stays at the space level for the whole 11.8 s of the
-    controller's start, and the bootstrap request follows. No capture shows an i-3+ powering up
-    with a module attached. Releasing the line for 5 s did not wake a controller that was
-    already silent. The gateway therefore keeps the line released from its own start until it
-    answers the first controller frame, and again after a no-frame timeout.
+
+10. **Power-up with a module attached.** Not captured on the i-3+. An L-8 stays quiet for
+    11.8 s after power-up and then sends the bootstrap request `1788 0000`; its ST-507 sends
+    the same frame back within 2 ms and the controller starts its startup transfer. On
+    2026-12-22 a gateway that shared the i-3+ power-up received a valid frame 10–25 s after
+    the start and then heard nothing more for hours, until its cable was unplugged while the
+    controller ran. A replay of the L-8 capture showed three differences from the ST-507,
+    all fixed since: the gateway answered `1788 0101`; it sent its startup data without
+    announcing the transfer (`0101 0000 0001 0001`), which only the answer to a recovery
+    frame contains; and it opened its session only after Wi-Fi had connected.
 
 ### The gateway as the module
 

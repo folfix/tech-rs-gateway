@@ -95,6 +95,14 @@ class InternetSession {
     }
 
     /**
+     * @brief Builds a startup answer for a controller that may still wait for one.
+     * @param attempt Late answers sent so far. Even attempts give the answer to the bootstrap
+     * request, odd attempts the answer to the controller's startup announcement.
+     * @return One encoded frame, as an ST-507 sends it when the controller powers up.
+     */
+    static Bytes late_answer(unsigned attempt);
+
+    /**
      * @brief Copies current session flags and timestamps.
      * @return Owned session snapshot; access from the same thread as feed().
      */
@@ -142,7 +150,8 @@ class InternetSession {
     }
 
   private:
-    enum class InitStep { Preamble, EndPreamble, Announce, Metadata, EndMetadata, Idle };
+    /// Steps in order; Startup is needed only when no recovery answer announced the transfer.
+    enum class InitStep { Startup, Preamble, EndPreamble, Announce, Metadata, EndMetadata, Idle };
     enum class ReadStep { Idle, AwaitingReady, AwaitingAcknowledgment };
 
     struct ReceiveResult {
@@ -181,6 +190,11 @@ class InternetSession {
     std::deque<Outgoing> pending_;
     std::string text_;
     Bytes metadata_;
+
+    /// True until the controller has moved the initialization past its first frames.
+    bool waiting_for_controller() const {
+        return init_step_ == InitStep::Startup || init_step_ == InitStep::Preamble;
+    }
 
     void respond(const tech_rs_gateway::Frame& frame, uint32_t now, const Sender& send,
                  const Logger& log);

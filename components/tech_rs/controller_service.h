@@ -106,8 +106,7 @@ class ControllerService {
     }
 
     /**
-     * @brief Tells whether reconnect_due() last asked for a new session because the controller
-     * sent nothing for the session timeout.
+     * @brief Tells whether reconnect_due() last asked for a new session because of silence.
      * @return true after a no-frame timeout, false after any other reason or before a reconnect.
      */
     bool controller_silent() const {
