@@ -8,7 +8,6 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
-#include <algorithm>
 #ifdef USE_API
 #include "esphome/components/api/api_server.h"
 #endif
@@ -144,6 +143,7 @@ void TechRsHub::setup() {
     }
 
     apply_mode(saved, false);
+    release_line();
 }
 
 void TechRsHub::apply_mode(size_t index, bool save) {
@@ -206,11 +206,6 @@ void TechRsHub::loop() {
         ESP_LOGD("tech.frame", "RX controller %s",
                  tech_rs_gateway::hex(bytes, bytes.size()).c_str());
 
-        if (greeting_active_) {
-            // The controller talks again: give the line back before answering.
-            stop_greeting();
-        }
-
         if (service_.mode() == ControllerService::Mode::Listen) {
             service_.observe(Direction::Controller, bytes, now);
         } else {
@@ -219,6 +214,7 @@ void TechRsHub::loop() {
                 [this](const tech_rs_gateway::Bytes& out) {
                     ESP_LOGD("tech.frame", "TX module %s",
                              tech_rs_gateway::hex(out, out.size()).c_str());
+                    take_line();
                     controller_uart_->write_array(out.data(), out.size());
                 },
                 [this](const char* status) {
@@ -227,10 +223,6 @@ void TechRsHub::loop() {
                     ESP_LOGI("tech.session", "%s", status);
                 });
         }
-    }
-
-    if (greeting_active_) {
-        run_greeting(now);
     }
 
     if (monitor_uart_ && read_chunk(monitor_uart_, bytes)) {
@@ -415,16 +407,13 @@ void TechRsHub::dump_actions() {
 }
 
 void TechRsHub::reconnect(uint32_t now) {
-    const bool greet = controller_uart_ && service_.controller_silent();
-    std::string message = "Starting a new module session: " + service_.reconnect_reason();
+    on_event({GatewayEvent::Level::Info, "session",
+              "Starting a new module session: " + service_.reconnect_reason()});
 
-    if (greet) {
-        greeting_ = service_.next_greeting();
-        message += "; hello: ";
-        message += greeting_.name;
+    if (service_.controller_silent()) {
+        release_line();
     }
 
-    on_event({GatewayEvent::Level::Info, "session", message});
     auto* netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_netif_ip_info_t info{};
     esp_netif_dns_info_t dns{};
@@ -445,48 +434,30 @@ void TechRsHub::reconnect(uint32_t now) {
                                octets(dns.ip.u_addr.ip4.addr));
     service_.restart(now);
     ESP_LOGI("tech.session", "Starting Internet-module session");
-
-    if (greet) {
-        start_greeting(now);
-    }
 }
 
-void TechRsHub::start_greeting(uint32_t now) {
-    greeting_started_ = now;
-    greeting_active_ = true;
-
-    if (greeting_.release_ms) {
-#ifdef USE_UART_TX_BREAK
-        const bool released = controller_uart_->set_tx_break(true);
-        ESP_LOGI("tech.session", "Line release %s", released ? "started" : "failed");
-#else
-        ESP_LOGW("tech.session", "Line release needs a newer ESPHome");
-#endif
+void TechRsHub::release_line() {
+    if (line_released_ || !controller_uart_ || service_.mode() == ControllerService::Mode::Listen) {
         return;
     }
 
-    ESP_LOGD("tech.frame", "TX module %s",
-             tech_rs_gateway::hex(greeting_.data, greeting_.data.size()).c_str());
-    controller_uart_->write_array(greeting_.data.data(), greeting_.data.size());
+#ifdef USE_UART_TX_BREAK
+    line_released_ = controller_uart_->set_tx_break(true);
+#endif
+    ESP_LOGI("tech.session", "Controller RX line %s", line_released_ ? "released" : "stays driven");
 }
 
-void TechRsHub::run_greeting(uint32_t now) {
-    if (now - greeting_started_ >= std::max(greeting_.repeat_ms, greeting_.release_ms)) {
-        stop_greeting();
-    } else if (greeting_.repeat_ms) {
-        controller_uart_->write_array(greeting_.data.data(), greeting_.data.size());
+void TechRsHub::take_line() {
+    if (!line_released_) {
+        return;
     }
-}
-
-void TechRsHub::stop_greeting() {
-    greeting_active_ = false;
 
 #ifdef USE_UART_TX_BREAK
-    if (greeting_.release_ms) {
-        controller_uart_->set_tx_break(false);
-        ESP_LOGI("tech.session", "Line release ended");
-    }
+    controller_uart_->set_tx_break(false);
 #endif
+    line_released_ = false;
+    delayMicroseconds(tech_rs_gateway::timing::LINE_LEAD_US);
+    ESP_LOGI("tech.session", "Controller RX line driven again");
 }
 
 void TechRsHub::dump_config() {

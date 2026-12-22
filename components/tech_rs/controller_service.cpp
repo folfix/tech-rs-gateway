@@ -225,10 +225,6 @@ bool ControllerService::reconnect_due(uint32_t now, size_t heap) {
     return false;
 }
 
-InternetSession::Greeting ControllerService::next_greeting() {
-    return InternetSession::greeting(greetings_++);
-}
-
 void ControllerService::receive(const InternetSession::Bytes& bytes, uint32_t now,
                                 const InternetSession::Sender& send,
                                 const InternetSession::Logger& log) {

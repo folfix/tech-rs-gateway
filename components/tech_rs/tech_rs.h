@@ -271,9 +271,7 @@ class TechRsHub : public Component {
     ESPPreferenceObject mode_preference_;
     uint32_t last_service_ = 0, last_reconnect_ = 0, last_refresh_ = 0, last_diagnostics_ = 0;
     uint32_t last_flush_ = 0;
-    InternetSession::Greeting greeting_{};
-    uint32_t greeting_started_ = 0;
-    bool greeting_active_ = false;
+    bool line_released_ = false;
     uint32_t last_revision_ = 0, unknown_count_ = 0;
     bool last_online_ = false;
     std::string last_status_;
@@ -287,9 +285,10 @@ class TechRsHub : public Component {
      */
     bool send_event(const Action& action);
     void reconnect(uint32_t now);
-    void start_greeting(uint32_t now);
-    void run_greeting(uint32_t now);
-    void stop_greeting();
+    /// Leaves the controller's RX line at the space level, as an ST-507 or an open socket does.
+    void release_line();
+    /// Drives the line again before a frame.
+    void take_line();
     void publish_diagnostics(uint32_t now);
 };
 } // namespace esphome::tech_rs

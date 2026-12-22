@@ -111,17 +111,6 @@ void InternetSession::stop(const char* reason) {
     pending_.clear();
 }
 
-InternetSession::Greeting InternetSession::greeting(unsigned attempt) {
-    switch (attempt % 3) {
-    case 0:
-        return {"line release", {}, 0, timing::GREETING_RELEASE_MS};
-    case 1:
-        return {"ones", Bytes(64, 0xff), 0, 0};
-    default:
-        return {"data burst", bootstrap_answer(), timing::GREETING_BURST_MS, 0};
-    }
-}
-
 InternetSession::Snapshot InternetSession::snapshot() const {
     return {active_, initialized_, receiving_, transfer_, started_, last_frame_};
 }

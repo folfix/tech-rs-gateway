@@ -95,8 +95,9 @@ Every complete frame in the captures had a valid CRC. The decoded transfers are 
     MAX3232 holds it at the mark level all the time. In the capture of an L-8 powered up with
     its ST-507 attached, the module's line stays at the space level for the whole 11.8 s of the
     controller's start, and the bootstrap request follows. No capture shows an i-3+ powering up
-    with a module attached. As an experiment, the gateway releases the line for 5 s after a
-    no-frame timeout, then tries a burst of ones and 3 s of continuous frames.
+    with a module attached. Releasing the line for 5 s did not wake a controller that was
+    already silent. The gateway therefore keeps the line released from its own start until it
+    answers the first controller frame, and again after a no-frame timeout.
 
 ### The gateway as the module
 

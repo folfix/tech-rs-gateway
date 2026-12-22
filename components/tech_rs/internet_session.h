@@ -94,25 +94,6 @@ class InternetSession {
         return stop_reason_;
     }
 
-    /// Unsolicited line activity for a controller that sends nothing.
-    struct Greeting {
-        const char* name;    ///< Short static description for logs.
-        Bytes data;          ///< Bytes for the controller UART; empty for a line release.
-        uint32_t repeat_ms;  ///< How long to repeat data (ms); 0 sends it once.
-        uint32_t release_ms; ///< How long to hold TX at the space level (ms); 0 for none.
-    };
-
-    /**
-     * @brief Chooses a way to wake a controller that has stopped sending.
-     * @param attempt Greetings sent so far. They cycle through a line release, a burst of ones
-     * and a few seconds of continuous frames.
-     * @return What to put on the line.
-     * @note Experimental. A MAX3232 holds the controller's RX line at the mark level all the time,
-     * while the ST-507 drives it only during a frame and leaves it at the space level in between,
-     * the same level as an unplugged cable. The release imitates that.
-     */
-    static Greeting greeting(unsigned attempt);
-
     /**
      * @brief Copies current session flags and timestamps.
      * @return Owned session snapshot; access from the same thread as feed().
