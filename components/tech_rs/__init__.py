@@ -374,6 +374,11 @@ async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_controller_uart(await cg.get_variable(config[CONF_UART_ID])))
+
+    # Lets the hub hold TX at the space level; older ESPHome versions have no such switch.
+    if hasattr(uart, "request_tx_break"):
+        uart.request_tx_break()
+
     if CONF_MONITOR_UART_ID in config:
         cg.add(var.set_monitor_uart(await cg.get_variable(config[CONF_MONITOR_UART_ID])))
     cg.add(var.set_expected_controller(CONTROLLERS[config[CONF_CONTROLLER]]))

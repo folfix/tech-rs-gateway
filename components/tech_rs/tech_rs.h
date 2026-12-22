@@ -277,6 +277,8 @@ class TechRsHub : public Component {
     bool last_online_ = false;
     bool network_known_ = false;
     unsigned late_answers_ = 0;
+    bool line_released_ = false;
+    uint32_t last_transmit_ = 0;
     std::vector<std::string> start_trace_;
     std::string last_status_;
 
@@ -291,6 +293,10 @@ class TechRsHub : public Component {
     void reconnect(uint32_t now);
     /// Writes one module frame to the controller and logs it.
     void transmit(const tech_rs_gateway::Bytes& bytes);
+    /// Leaves the controller's RX line at the space level, as an ST-507 or an open socket does.
+    void release_line();
+    /// Drives the line at the mark level again before a frame.
+    void take_line();
     /// Hands the module's MAC and current network settings to the session; zeros before Wi-Fi.
     void update_network();
     /// Keeps the first frames after the gateway's start for dump_config().

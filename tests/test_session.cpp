@@ -14,6 +14,8 @@ static void replay_power_up() {
     service.configure_network({2, 0, 0, 0, 0, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0},
                               {0, 0, 0, 0});
     service.restart(peer.now);
+    // What the end of the controller's start-up leaves on the line (i-3+, 2026-12-22).
+    peer.bytes({0, 0});
     std::string line;
     size_t answers = 0;
 

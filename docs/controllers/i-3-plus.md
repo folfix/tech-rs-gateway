@@ -85,15 +85,18 @@ Every complete frame in the captures had a valid CRC. The decoded transfers are 
      on this controller has about 470 items. MI changes made during the dump are
      reported only after it finishes; MU and SU changes arrive within 4.5–9 s.
 
-10. **Power-up with a module attached.** Not captured on the i-3+. An L-8 stays quiet for
-    11.8 s after power-up and then sends the bootstrap request `1788 0000`; its ST-507 sends
-    the same frame back within 2 ms and the controller starts its startup transfer. On
-    2026-12-22 a gateway that shared the i-3+ power-up received a valid frame 10–25 s after
-    the start and then heard nothing more for hours, until its cable was unplugged while the
-    controller ran. A replay of the L-8 capture showed three differences from the ST-507,
-    all fixed since: the gateway answered `1788 0101`; it sent its startup data without
-    announcing the transfer (`0101 0000 0001 0001`), which only the answer to a recovery
-    frame contains; and it opened its session only after Wi-Fi had connected.
+10. **Power-up with a module attached.** An L-8 holds its TX line at the space level for
+    11.8 s after power-up, then sends the bootstrap request `1788 0000` 50 ms later; its ST-507
+    returns the same frame within 2 ms. An i-3+ that shares its power-up with the gateway
+    holds the line until 12.7 s and then sends nothing, for hours, until the gateway's cable
+    is unplugged while the controller runs (2026-12-22). Differences from the ST-507:
+    - the gateway answered `1788 0101`, sent its startup data without announcing the transfer
+      (`0101 0000 0001 0001`), and opened its session only after Wi-Fi had connected; all
+      three are fixed and a replay of the L-8 capture is a host test;
+    - a MAX3232 holds the controller's RX line at the mark level all the time, while the ST-507
+      drives it only during a frame, after 1.4 ms at the mark level, and otherwise leaves it at
+      the space level, as with no module. The gateway now does the same while it is offline.
+      Releasing the line did not wake a controller that was already silent.
 
 ### The gateway as the module
 

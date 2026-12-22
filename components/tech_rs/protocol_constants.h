@@ -114,6 +114,10 @@ constexpr int STATE_NO_READING = -2;
 namespace timing {
 constexpr uint32_t FRAME_GAP_MS = 300;
 constexpr uint32_t SESSION_TIMEOUT_MS = 15000;
+/// Mark level before the first byte after a released line, as the ST-507 does (us).
+constexpr uint32_t LINE_LEAD_US = 1500;
+/// Quiet time after which an offline gateway releases the line again (ms).
+constexpr uint32_t LINE_RELEASE_AFTER_MS = 400;
 constexpr uint32_t INITIALIZATION_TIMEOUT_MS = 90000;
 constexpr uint32_t POLL_INTERVAL_MS = 10000;
 constexpr uint32_t POLL_FRESH_MS = 30000;

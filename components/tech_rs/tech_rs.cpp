@@ -146,6 +146,7 @@ void TechRsHub::setup() {
     }
 
     apply_mode(saved, false);
+    release_line();
 
     if (service_.reconnect_due(millis(), esp_get_free_heap_size())) {
         reconnect(millis());
@@ -244,6 +245,11 @@ void TechRsHub::loop() {
     if (connected != network_known_) {
         network_known_ = connected;
         update_network();
+    }
+
+    if (!line_released_ && !service_.snapshot(now).online &&
+        now - last_transmit_ >= tech_rs_gateway::timing::LINE_RELEASE_AFTER_MS) {
+        release_line();
     }
 
     if (service_.mode() != ControllerService::Mode::Listen &&
@@ -431,8 +437,32 @@ void TechRsHub::reconnect(uint32_t now) {
 
 void TechRsHub::transmit(const tech_rs_gateway::Bytes& bytes) {
     ESP_LOGD("tech.frame", "TX module %s", tech_rs_gateway::hex(bytes, bytes.size()).c_str());
+    take_line();
     controller_uart_->write_array(bytes.data(), bytes.size());
+    last_transmit_ = millis();
     trace_start("TX", bytes);
+}
+
+void TechRsHub::release_line() {
+    if (line_released_ || !controller_uart_ || service_.mode() == ControllerService::Mode::Listen) {
+        return;
+    }
+
+#ifdef USE_UART_TX_BREAK
+    line_released_ = controller_uart_->set_tx_break(true);
+#endif
+}
+
+void TechRsHub::take_line() {
+    if (!line_released_) {
+        return;
+    }
+
+#ifdef USE_UART_TX_BREAK
+    controller_uart_->set_tx_break(false);
+#endif
+    line_released_ = false;
+    delayMicroseconds(tech_rs_gateway::timing::LINE_LEAD_US);
 }
 
 void TechRsHub::update_network() {
