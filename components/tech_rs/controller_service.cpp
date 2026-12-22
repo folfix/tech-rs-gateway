@@ -197,6 +197,7 @@ bool ControllerService::reconnect_due(uint32_t now, size_t heap) {
     }
 
     const auto state = session_.snapshot();
+    controller_silent_ = false;
 
     if (!state.active) {
         reconnect_reason_ = session_.stop_reason();
@@ -206,6 +207,7 @@ bool ControllerService::reconnect_due(uint32_t now, size_t heap) {
     if (now - state.last_frame > timing::SESSION_TIMEOUT_MS) {
         reconnect_reason_ = "No frame from the controller for " +
                             std::to_string(timing::SESSION_TIMEOUT_MS / 1000) + " s";
+        controller_silent_ = true;
         return true;
     }
 
@@ -221,6 +223,10 @@ bool ControllerService::reconnect_due(uint32_t now, size_t heap) {
     }
 
     return false;
+}
+
+InternetSession::Greeting ControllerService::next_greeting() {
+    return InternetSession::greeting(greetings_++);
 }
 
 void ControllerService::receive(const InternetSession::Bytes& bytes, uint32_t now,

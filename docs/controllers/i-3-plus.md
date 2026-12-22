@@ -84,6 +84,15 @@ Every complete frame in the captures had a valid CRC. The decoded transfers are 
    - The first full MU/MI/SU dump after `INIT` takes several minutes, because MI
      on this controller has about 470 items. MI changes made during the dump are
      reported only after it finishes; MU and SU changes arrive within 4.5–9 s.
+10. **Silence after a shared power-up (2026-12-22).** When the i-3+ and a gateway powered
+    from its RJ12 socket start together, the gateway received no byte at all for hours.
+    A soft reboot of the ESP did not help. Cutting the gateway's power while the controller
+    runs (unplugging the cable, or restarting the module from the controller menu) did:
+    the controller started a session within 6 s. Whether the controller stays silent or
+    the gateway's RS-232 receiver is stuck is not known yet; no capture shows an i-3+
+    powering up with a module attached. As an experiment, the gateway now sends a greeting
+    after each no-frame timeout, cycling through the bootstrap request that an ST-507 echoed
+    on an L-8, the module's bootstrap answer, its recovery answer and a burst of zero bytes.
 
 ### The gateway as the module
 

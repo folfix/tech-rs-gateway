@@ -106,6 +106,22 @@ class ControllerService {
     }
 
     /**
+     * @brief Tells whether reconnect_due() last asked for a new session because the controller
+     * sent nothing for the session timeout.
+     * @return true after a no-frame timeout, false after any other reason or before a reconnect.
+     */
+    bool controller_silent() const {
+        return controller_silent_;
+    }
+
+    /**
+     * @brief Returns the next greeting for a silent controller and counts it.
+     * @return Frame and name; greetings alternate as described for InternetSession::greeting().
+     * @note Main-loop only. Send it after restart() so the new session can answer the controller.
+     */
+    InternetSession::Greeting next_greeting();
+
+    /**
      * @brief Processes a UART chunk and routes session events to the locked menu model.
      * @param bytes Received octets; chunks need not be complete frames.
      * @param now Current monotonic time in milliseconds (uint32_t, not wall-clock time).
@@ -289,6 +305,8 @@ class ControllerService {
     bool mismatch_ = false, description_requested_ = false;
     uint32_t recovery_exchanges_ = 0, recovery_started_ = 0;
     std::string reconnect_reason_;
+    bool controller_silent_ = false;
+    unsigned greetings_ = 0;
     tech_rs_gateway::ResultCode last_result_ = tech_rs_gateway::ResultCode::None;
 
     /// A record write in flight: text to send and the mode record values expected back.

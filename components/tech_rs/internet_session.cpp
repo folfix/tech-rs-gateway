@@ -21,6 +21,17 @@ bool acknowledged(const Bytes& route, size_t length) {
            route[4] == 0xff && route[5] == 0xff;
 }
 
+// The module's answer to a bootstrap request.
+Bytes bootstrap_answer() {
+    return encode_bootstrap(protocol::INTERNET_ADDRESS, protocol::ANNOUNCE);
+}
+
+// The module's answer to a recovery frame.
+Bytes recovery_answer() {
+    return encode(protocol::INTERNET_ADDRESS,
+                  {{protocol::CONTROLLER_TAG, {1, 1, 0, 0, 0, 1, 0, 1}}});
+}
+
 Bytes announcement(uint16_t type, size_t length) {
     Bytes bytes{1, 1, 0, 0};
     append_word(bytes, type);
@@ -98,6 +109,22 @@ void InternetSession::stop(const char* reason) {
     active_ = false;
     transfer_ = TransferState::Idle;
     pending_.clear();
+}
+
+InternetSession::Greeting InternetSession::greeting(unsigned attempt) {
+    switch (attempt % 4) {
+    case 0:
+        // The ST-507 on an L-8 answered the controller's bootstrap request with the same
+        // bytes (tests/fixtures/l8/recording-1.frames, 35.88 s).
+        return {encode_bootstrap(protocol::INTERNET_ADDRESS, 0), "bootstrap request"};
+    case 1:
+        return {bootstrap_answer(), "bootstrap answer"};
+    case 2:
+        return {recovery_answer(), "recovery answer"};
+    default:
+        // Line activity without a frame, in case the controller waits for any signal.
+        return {Bytes(16, 0), "zero burst"};
+    }
 }
 
 InternetSession::Snapshot InternetSession::snapshot() const {
@@ -494,7 +521,7 @@ void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& se
             }
         }
 
-        send(encode_bootstrap(protocol::INTERNET_ADDRESS, protocol::ANNOUNCE));
+        send(bootstrap_answer());
         return;
     }
 
@@ -516,9 +543,7 @@ void InternetSession::respond(const Frame& frame, uint32_t now, const Sender& se
     }
 
     if (!route) {
-        send(frame.recovery ? encode(protocol::INTERNET_ADDRESS,
-                                     {{protocol::CONTROLLER_TAG, {1, 1, 0, 0, 0, 1, 0, 1}}})
-                            : encode_bootstrap(protocol::INTERNET_ADDRESS, protocol::ANNOUNCE));
+        send(frame.recovery ? recovery_answer() : bootstrap_answer());
         return;
     }
 

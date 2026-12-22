@@ -94,6 +94,24 @@ class InternetSession {
         return stop_reason_;
     }
 
+    /// Unsolicited module frame for a controller that sends nothing.
+    struct Greeting {
+        Bytes frame;      ///< One encoded frame for the controller UART.
+        const char* name; ///< Short static description for logs.
+    };
+
+    /**
+     * @brief Builds a greeting for a controller that has stopped sending.
+     * @param attempt Greetings sent so far. They cycle through four kinds: the bootstrap request
+     * that an ST-507 echoed on an L-8, the bootstrap answer, the recovery answer, and a burst of
+     * zero bytes that is no frame at all.
+     * @return The frame and its name.
+     * @note Experimental. A module normally only answers. After a power-up shared with the
+     * gateway the i-3+ stayed silent for hours until the module lost power, so the gateway
+     * offers these frames after a no-frame timeout to see whether one wakes the controller.
+     */
+    static Greeting greeting(unsigned attempt);
+
     /**
      * @brief Copies current session flags and timestamps.
      * @return Owned session snapshot; access from the same thread as feed().

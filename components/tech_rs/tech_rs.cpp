@@ -405,8 +405,17 @@ void TechRsHub::dump_actions() {
 }
 
 void TechRsHub::reconnect(uint32_t now) {
-    on_event({GatewayEvent::Level::Info, "session",
-              "Starting a new module session: " + service_.reconnect_reason()});
+    const bool greet = controller_uart_ && service_.controller_silent();
+    InternetSession::Greeting hello{};
+    std::string message = "Starting a new module session: " + service_.reconnect_reason();
+
+    if (greet) {
+        hello = service_.next_greeting();
+        message += "; hello: ";
+        message += hello.name;
+    }
+
+    on_event({GatewayEvent::Level::Info, "session", message});
     auto* netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_netif_ip_info_t info{};
     esp_netif_dns_info_t dns{};
@@ -427,6 +436,13 @@ void TechRsHub::reconnect(uint32_t now) {
                                octets(dns.ip.u_addr.ip4.addr));
     service_.restart(now);
     ESP_LOGI("tech.session", "Starting Internet-module session");
+
+    if (greet) {
+        // Experimental: wake a controller that went silent after a shared power-up.
+        ESP_LOGD("tech.frame", "TX module %s",
+                 tech_rs_gateway::hex(hello.frame, hello.frame.size()).c_str());
+        controller_uart_->write_array(hello.frame.data(), hello.frame.size());
+    }
 }
 
 void TechRsHub::dump_config() {
